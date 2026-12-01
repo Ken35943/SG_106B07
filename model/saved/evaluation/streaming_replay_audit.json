@@ -1,0 +1,291 @@
+{
+  "original_room": {
+    "falls_detected": 5,
+    "falls_total": 5,
+    "adl_false_alarms": 0,
+    "adl_total": 20,
+    "details": [
+      {
+        "file": "fall_forward/sample_20260909_200315.csv",
+        "is_fall": true,
+        "duration_s": 12.34,
+        "max_p_fall": 0.9914,
+        "max_snr": 73.2,
+        "impacts": 2,
+        "confirmed": 1,
+        "walk_suppressed": 1,
+        "first_confirm_t": 12.5
+      },
+      {
+        "file": "fall_forward/sample_20260909_200338.csv",
+        "is_fall": true,
+        "duration_s": 12.62,
+        "max_p_fall": 0.9792,
+        "max_snr": 82.5,
+        "impacts": 1,
+        "confirmed": 1,
+        "walk_suppressed": 0,
+        "first_confirm_t": 14.25
+      },
+      {
+        "file": "fall_forward/sample_20260909_200400.csv",
+        "is_fall": true,
+        "duration_s": 12.37,
+        "max_p_fall": 0.9909,
+        "max_snr": 109.8,
+        "impacts": 3,
+        "confirmed": 1,
+        "walk_suppressed": 2,
+        "first_confirm_t": 10.25
+      },
+      {
+        "file": "fall_forward/sample_20260909_200423.csv",
+        "is_fall": true,
+        "duration_s": 12.58,
+        "max_p_fall": 0.9927,
+        "max_snr": 116.2,
+        "impacts": 1,
+        "confirmed": 1,
+        "walk_suppressed": 1,
+        "first_confirm_t": 15.25
+      },
+      {
+        "file": "fall_forward/sample_20260909_200445.csv",
+        "is_fall": true,
+        "duration_s": 12.32,
+        "max_p_fall": 0.9805,
+        "max_snr": 37.2,
+        "impacts": 2,
+        "confirmed": 1,
+        "walk_suppressed": 1,
+        "first_confirm_t": 7.25
+      },
+      {
+        "file": "sitting_down/sample_20260715_191838.csv",
+        "is_fall": false,
+        "duration_s": 12.61,
+        "max_p_fall": 0.525,
+        "max_snr": 164.4,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260715_192045.csv",
+        "is_fall": false,
+        "duration_s": 12.98,
+        "max_p_fall": 0.404,
+        "max_snr": 87.2,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260715_192358.csv",
+        "is_fall": false,
+        "duration_s": 12.95,
+        "max_p_fall": 0.1739,
+        "max_snr": 93.7,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_205920.csv",
+        "is_fall": false,
+        "duration_s": 13.53,
+        "max_p_fall": 0.003,
+        "max_snr": 3.3,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_205950.csv",
+        "is_fall": false,
+        "duration_s": 13.33,
+        "max_p_fall": 0.0002,
+        "max_snr": 2.4,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_210020.csv",
+        "is_fall": false,
+        "duration_s": 8.04,
+        "max_p_fall": 0.0,
+        "max_snr": 1.3,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_210050.csv",
+        "is_fall": false,
+        "duration_s": 7.44,
+        "max_p_fall": 0.0008,
+        "max_snr": 2.4,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_210120.csv",
+        "is_fall": false,
+        "duration_s": 7.47,
+        "max_p_fall": 0.0,
+        "max_snr": 1.3,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_210149.csv",
+        "is_fall": false,
+        "duration_s": 13.14,
+        "max_p_fall": 0.0008,
+        "max_snr": 2.9,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "sitting_down/sample_20260906_210219.csv",
+        "is_fall": false,
+        "duration_s": 11.64,
+        "max_p_fall": 0.0,
+        "max_snr": 1.2,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260715_192540.csv",
+        "is_fall": false,
+        "duration_s": 12.97,
+        "max_p_fall": 0.3877,
+        "max_snr": 142.5,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260715_192635.csv",
+        "is_fall": false,
+        "duration_s": 12.96,
+        "max_p_fall": 0.3096,
+        "max_snr": 101.6,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260715_192732.csv",
+        "is_fall": false,
+        "duration_s": 12.6,
+        "max_p_fall": 0.4337,
+        "max_snr": 177.4,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205106.csv",
+        "is_fall": false,
+        "duration_s": 20.42,
+        "max_p_fall": 0.1625,
+        "max_snr": 6.7,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205223.csv",
+        "is_fall": false,
+        "duration_s": 20.4,
+        "max_p_fall": 0.0016,
+        "max_snr": 2.7,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205508.csv",
+        "is_fall": false,
+        "duration_s": 20.05,
+        "max_p_fall": 0.0054,
+        "max_snr": 2.6,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205600.csv",
+        "is_fall": false,
+        "duration_s": 20.23,
+        "max_p_fall": 0.8258,
+        "max_snr": 27.2,
+        "impacts": 1,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205635.csv",
+        "is_fall": false,
+        "duration_s": 20.11,
+        "max_p_fall": 0.0587,
+        "max_snr": 11.4,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205710.csv",
+        "is_fall": false,
+        "duration_s": 20.04,
+        "max_p_fall": 0.008,
+        "max_snr": 7.6,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      },
+      {
+        "file": "walking/sample_20260906_205745.csv",
+        "is_fall": false,
+        "duration_s": 20.14,
+        "max_p_fall": 0.016,
+        "max_snr": 13.7,
+        "impacts": 0,
+        "confirmed": 0,
+        "walk_suppressed": 0,
+        "first_confirm_t": null
+      }
+    ]
+  },
+  "simulated_new_room": {
+    "falls_detected": 5,
+    "falls_total": 5,
+    "walking_false_alarms": 0,
+    "walking_total": 5
+  }
+}

@@ -122,19 +122,17 @@ class CSIFallDataset(Dataset):
         return x
 
     def _time_shift(self, x: torch.Tensor) -> torch.Tensor:
-        """Circular time shift along the temporal axis.
-
-        Simulates small temporal misalignments in CSI capture windows.
-
-        Args:
-            x: Input tensor of shape (time_steps, features).
-
-        Returns:
-            Time-shifted tensor.
-        """
+        """Edge-padded time shift along the temporal axis (no circular wrap impulse)."""
         max_shift = self.augment_config["time_shift_max"]
-        shift = torch.randint(-max_shift, max_shift + 1, (1,)).item()
-        return torch.roll(x, shifts=int(shift), dims=0)
+        shift = int(torch.randint(-max_shift, max_shift + 1, (1,)).item())
+        if shift == 0:
+            return x
+        if shift > 0:
+            pad = x[:1].expand(shift, -1)
+            return torch.cat([pad, x[:-shift]], dim=0)
+        s = -shift
+        pad = x[-1:].expand(s, -1)
+        return torch.cat([x[s:], pad], dim=0)
 
     def _noise_injection(self, x: torch.Tensor) -> torch.Tensor:
         """Add Gaussian noise to simulate sensor noise.

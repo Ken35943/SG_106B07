@@ -108,10 +108,45 @@ training:
 # ── Real-Time Fall Detection Runtime ─────────────────────────────────────────
 realtime:
   stride: 25                      # Stride in packets between inferences (25 pkts = 250ms at 100Hz)
-  fall_threshold: 0.80            # Probability threshold to classify a window as fall
-  consecutive_windows: 2          # Consecutive positive windows required to confirm alarm
+  fall_threshold: 0.80            # Legacy threshold (production mode loads optimal threshold from model bundle)
+  consecutive_windows: 2          # Legacy consecutive positive windows
   cooldown_seconds: 5.0           # Cooldown seconds after alert before re-triggering
-  beep_enabled: true              # Audio beep alert on Windows
+  beep_enabled: true              # Audio beep alert (offline fallback)
+
+# ── Production Home-Deployment Engine (Room-Invariant + 3-Stage Long-Lie) ────
+production:
+  model_bundle: "model/saved/production_fall_model.pkl"
+  room_profile_path: "logs/room_profile.json"
+  audit_log_path: "logs/fall_events.jsonl"
+  serial_protocol: "auto"         # auto (binary + ASCII) | binary | ascii
+  auto_reconnect: true            # 24/7 USB-UART watchdog reconnect
+  calibration:
+    startup_seconds: 10.0         # Empty-room calibration at startup (0 = load saved profile)
+    adaptive_ema_alpha: 0.015     # Slow 24/7 idle noise-floor tracking rate
+  state_machine:
+    impact_snr_min: 14.0          # Minimum peak SNR above empty-room baseline (blocks weak walk blips)
+    active_snr_thresh: 2.6        # SNR threshold separating IDLE vs ACTIVE motion
+    verify_seconds: 2.5           # Post-impact stillness verification window (suppresses walking FPs)
+    settle_margin_seconds: 0.6    # Grace period for impact bounce before stillness check
+    stillness_snr_max: 4.8        # Post-impact SNR ceiling indicating subject is immobile
+    stillness_decay_ratio: 0.28   # Or tail energy <= 28% of impact peak
+    escalation_seconds: 15.0      # Urgent repeat Telegram alert if immobile >= 15s without ack
+    cooldown_seconds: 8.0         # Post-acknowledgment cooldown
+  notifications:
+    telegram:
+      enabled: true
+      # Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID environment variables (recommended)
+      # or fill below ONLY in private local deployments (never commit tokens to git!)
+      bot_token: ""
+      chat_id: ""
+      poll_callbacks: true        # Listen for inline Acknowledge / False Alarm button taps
+    line_messaging:
+      enabled: false
+      channel_access_token: ""    # Or env LINE_CHANNEL_ACCESS_TOKEN
+      target_user_id: ""          # Or env LINE_TARGET_USER_ID
+    webhook:
+      enabled: false
+      url: ""                     # Or env CSI_WEBHOOK_URL (Home Assistant / MQTT bridge)
 
 # ── Activity Labels ──────────────────────────────────────────────────────────
 # Binary classification: 0 = fall, 1 = daily activity

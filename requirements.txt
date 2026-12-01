@@ -14,12 +14,18 @@ torch>=2.0.0
 # Serial communication
 pyserial>=3.5
 
-# Configuration
+# Configuration & Networking (Telegram / Webhook Notifier)
 pyyaml>=6.0
+requests>=2.31.0
+
+# Real-Time 60 FPS Dashboard GUI
+PySide6>=6.6.0
+pyqtgraph>=0.13.3
 
 # Visualisation
 matplotlib>=3.7.0
 seaborn>=0.12.0
 
-# Utilities
+# Utilities & Testing
 tqdm>=4.65.0
+pytest>=8.0.0

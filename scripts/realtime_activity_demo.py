@@ -44,12 +44,17 @@ import pyqtgraph as pg
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parse_csi import CSIDataReader, extract_amplitude_phase
 from csi_dsp import (
-    select_subcarriers, hampel_filter, design_bandpass_sos,
-    CausalSOSFilter, ht40_htltf_layout, HT40_TOTAL_ENTRIES,
-    StreamingResampler
+    AGCFaultGuard,
+    CausalSOSFilter,
+    HT40_TOTAL_ENTRIES,
+    StreamingHampel,
+    StreamingResampler,
+    design_bandpass_sos,
+    hampel_filter,
+    ht40_htltf_layout,
+    select_subcarriers,
+    timestamps_to_seconds,
 )
-from dual_link import AGCFaultGuard
-from realtime_detect import StreamingHampel
 
 logger = logging.getLogger(__name__)
 
@@ -174,12 +179,23 @@ class ActivityWorker(threading.Thread):
         df = pd.read_csv(self.replay_path)
         amp_cols = [c for c in df.columns if c.startswith("amplitude_")]
         data = df[amp_cols].values.astype(np.float64)
-        n = len(data)
-        idx = 0
+        t_sec = (
+            timestamps_to_seconds(df["timestamp"].values.astype(np.float64))
+            if "timestamp" in df.columns
+            else np.arange(len(data)) / 100.0
+        )
+        offset = 0.0
         while self.running:
-            self._process_packet(data[idx], time.time())
-            idx = (idx + 1) % n
-            time.sleep(0.01)
+            prev_t = 0.0
+            for idx in range(len(data)):
+                if not self.running:
+                    break
+                dt = float(t_sec[idx] - prev_t) if idx > 0 else 0.0
+                prev_t = float(t_sec[idx])
+                self._process_packet(data[idx], offset + float(t_sec[idx]))
+                if dt > 0:
+                    time.sleep(min(dt, 0.05))
+            offset += float(t_sec[-1]) + 0.02
 
     def _run_mock(self):
         logger.info("Running mock generator...")
@@ -193,17 +209,17 @@ class ActivityWorker(threading.Thread):
             else:
                 noise = np.random.normal(0, 0.4, n_sub)
             amp = np.clip(base + noise, 1.0, 150.0).astype(np.float64)
-            self._process_packet(amp, time.time())
+            self._process_packet(amp, t / 100.0)
             t += 1
             time.sleep(0.01)
 
     def _run_serial(self):
         logger.info(f"Connecting to receiver on {self.port} @ {self.baud_rate}...")
         try:
-            with CSIDataReader(port=self.port, baud_rate=self.baud_rate) as reader:
-                if reader._serial:
-                    reader._serial.reset_input_buffer()
+            with CSIDataReader(port=self.port, baud_rate=self.baud_rate, protocol="auto", auto_reconnect=True) as reader:
                 target_mac = None
+                t_hw = 0.0
+                prev_raw = None
                 while self.running:
                     if reader._serial and reader._serial.in_waiting > 65536:
                         reader._serial.reset_input_buffer()
@@ -214,9 +230,21 @@ class ActivityWorker(threading.Thread):
                             target_mac = mac
                             logger.info(f"Locked MAC: {target_mac}")
                         if mac == target_mac:
-                            t_pkt = time.time()
-                            amp, _ = extract_amplitude_phase(pkt["raw_data"])
-                            self._process_packet(amp, t_pkt)
+                            raw_ts = pkt.get("local_timestamp")
+                            if isinstance(raw_ts, int):
+                                if prev_raw is None:
+                                    prev_raw = raw_ts
+                                else:
+                                    d = raw_ts - prev_raw
+                                    if d < 0:
+                                        d += 2 ** 32
+                                    if 0 < d < 2 ** 31:
+                                        t_hw += d / 1e6
+                                        prev_raw = raw_ts
+                            else:
+                                t_hw += 0.01
+                            amp, _ = extract_amplitude_phase(pkt["raw_data"], is_binary=pkt.get("is_binary"))
+                            self._process_packet(amp, t_hw)
         except Exception as e:
             logger.error(f"Serial worker error: {e}")
 

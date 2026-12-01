@@ -46,6 +46,7 @@ from sklearn.preprocessing import MinMaxScaler, StandardScaler
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from csi_dsp import (  # noqa: E402
     CausalSOSFilter,
+    apply_agc_guard_offline,
     design_bandpass_sos,
     estimate_sample_rate,
     hampel_filter as _hampel_vectorised,
@@ -316,10 +317,14 @@ class PreprocessingPipeline:
         return amp[:, self.subcarrier_cols]
 
     def prepare_recording(self, t_sec: np.ndarray, amp_raw: np.ndarray, name: str = "") -> Optional[np.ndarray]:
-        """Raw CSV arrays → filtered occupied-carrier matrix on a uniform grid.
+        """Raw CSV arrays → AGC-guarded, resampled, filtered occupied-carrier matrix.
 
         Returns ``None`` (and logs why) when the recording is unusable."""
         amp = self._select_subcarriers(amp_raw)
+        # Apply identical AGCFaultGuard suppression offline before resampling
+        amp, n_glitches = apply_agc_guard_offline(amp)
+        if n_glitches > 0:
+            logger.info("%s: AGCFaultGuard suppressed %d gain-glitch frame(s)", name, n_glitches)
         fs_meas = estimate_sample_rate(t_sec)
         if not np.isfinite(fs_meas) or fs_meas < self.min_rate_ratio * self.sample_rate:
             logger.warning(
@@ -338,7 +343,11 @@ class PreprocessingPipeline:
 
     # ── Core API ─────────────────────────────────────────────────────────
 
-    def fit_transform(self, raw_dir: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
+    def fit_transform(
+        self,
+        raw_dir: Path,
+        real_only: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[str]]:
         """Read all raw CSVs, run the full pipeline, and return
         ``(X, y, groups, group_names)``.
 
@@ -350,6 +359,8 @@ class PreprocessingPipeline:
         ----------
         raw_dir : Path
             Directory containing per-activity subdirectories of CSV files.
+        real_only : bool
+            When True, skip synthetic files (``*synth*``).
 
         Returns
         -------
@@ -377,6 +388,10 @@ class PreprocessingPipeline:
             label = self._label_map[activity]
 
             csv_files = sorted(activity_dir.glob("*.csv"))
+            if real_only:
+                csv_files = [p for p in csv_files if "synth" not in p.name.lower()]
+            if not csv_files:
+                continue
             logger.info(
                 "Processing %d files for '%s' (label=%d)",
                 len(csv_files),
@@ -532,6 +547,11 @@ def main() -> None:
         default=None,
         help="Override processed output directory",
     )
+    parser.add_argument(
+        "--real-only",
+        action="store_true",
+        help="Exclude synthetic recordings (*synth*.csv)",
+    )
     args = parser.parse_args()
 
     with open(args.config, "r", encoding="utf-8") as fh:
@@ -542,7 +562,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     pipeline = PreprocessingPipeline(config)
-    X, y, groups, group_names = pipeline.fit_transform(raw_dir)
+    X, y, groups, group_names = pipeline.fit_transform(raw_dir, real_only=args.real_only)
 
     np.save(out_dir / "X.npy", X)
     np.save(out_dir / "y.npy", y)

@@ -424,8 +424,67 @@ python scripts/realtime_unified_monitor.py --replay data/raw/fall_forward/sample
 
 ---
 
+## Phase 3: Production Home-Deployment Upgrade (Room-Invariant + 24/7 Caregiver Alerts)
+
+To enable reliable 24/7 home deployment across different rooms **without requiring new hardware or additional recordings**, the system has been upgraded end-to-end across firmware, DSP, modeling, and alerting:
+
+### Key Engineering Upgrades
+1. **Exact Train–Inference DSP Parity & Bug Fixes**:
+   - Unified canonical [`AGCFaultGuard`](scripts/csi_dsp.py) (with packet-0 startup glitch recovery) and [`StreamingHampel`](scripts/csi_dsp.py) across offline training and all live runtimes; eliminated double class-weighting (`WeightedRandomSampler` + weighted `CrossEntropyLoss`) and circular `torch.roll` seam impulses.
+   - Fixed hardware `local_timestamp` clock reconstruction, CSV replay pacing, 114-subcarrier energy computation in `scripts/realtime_unified_monitor.py`, and resampler row-drop bug in `scripts/realtime_detect.py`.
+2. **Event-Aligned Real-Only Pipeline + Room-Invariant Doppler/STFT Engine (`scripts/room_invariant_features.py`)**:
+   - Excludes unrealistic toy synthetic sine-wave files from training/evaluation and replaces clip-level labels with programmatic **Event-Aligned Labeling** on the 25 real human recordings (5 real falls, 10 sitting, 10 walking).
+   - Every feature and 3-channel STFT spectrogram (`Common-Mode LoS + Top-1 Frequency-Selective SVD + Subcarrier-Mean PSD`) is mathematically **exact gain-invariant** (`0.25x`–`4.0x` Δ = `0.0`) and **exact subcarrier-permutation-invariant** (Δ = `0.0`).
+3. **Real-Only 5-Fold `StratifiedGroupKFold` Ablation & Cross-Room Stress Test (`model/ablation_benchmark.py`)**:
+   - Zero preprocessing leakage (all scalers/normalizers/PCA fit strictly inside each fold).
+
+| Model (Real-Only 5-Fold CV, 25 Real Recordings) | Params | ROC-AUC | PR-AUC (Fall) | Fall F1 | Recall | Precision | Specificity |
+|:---|---:|---:|---:|---:|---:|---:|---:|
+| M0: Legacy Raw PCA + BiLSTM (968k, clip-labeled) | 968,706 | 0.8205 | 0.2813 | 0.4597 | 73.1% | 33.5% | 81.3% |
+| M1: Physics-Only Doppler Baseline | 11 | 0.9593 | 0.6295 | 0.7485 | 82.1% | 68.8% | 95.2% |
+| M2: ExtraTrees (34 Room-Invariant Feats) | 300 trees | 0.9616 | 0.7176 | 0.6962 | 70.5% | 68.8% | 95.9% |
+| M3: Lightweight 2D-CNN (STFT Spectrogram) | 30,007 | 0.9599 | 0.6157 | 0.7317 | 76.9% | 69.8% | 95.7% |
+| M4: Pruned BiLSTM + Attentive Statistics Pooling | 58,611 | 0.9676 | 0.6535 | **0.8144** | **87.2%** | 76.4% | 96.5% |
+| **M5: Hybrid Room-Invariant Ensemble (Production)** | **58,611** | **0.9748** | **0.7775** | **0.8121** | **85.9%** | **77.0%** | **96.7%** |
+
+   - **Cross-Room Stress Test (Subcarrier Permuted + 0.25× Gain + +10 dB AGC Glitches)**: Legacy Raw PCA collapses from ROC-AUC `0.8205 → 0.3701` (`PR-AUC 0.0860`), while the **Room-Invariant Hybrid holds at ROC-AUC `0.9750` (`PR-AUC 0.7763`, zero degradation)**.
+   - **End-to-End Streaming Replay Audit (`scripts/verify_production_replay.py`)**: On packet-by-packet streaming replay with the saved production bundle (`model/saved/production_fall_model.pkl`), achieves **5/5 real falls detected** and **0/20 ADL false alarms** on both the Original Room and Simulated New Room (`0.25×` gain + permuted 114 subcarriers, bit-identical outputs), at **25.4 ms total CPU time per window** (`6.8 ms` model inference vs `250 ms` budget @ 4 Hz stride).
+
+<p align="center">
+  <img src="assets/ablation_comparison.png" width="49%" alt="Real-Only 5-Fold Ablation Comparison" />
+  <img src="assets/cross_room_stress_test.png" width="49%" alt="Cross-Room Perturbation Stress Test" />
+</p>
+
+4. **24/7 Home Runtime (`scripts/fall_state_machine.py` + `scripts/notifier.py`)**:
+   - **10 s Startup Empty-Room Calibration** + continuous 24/7 adaptive noise floor + **3-Stage Long-Lie State Machine** (`IDLE/ACTIVE` → `IMPACT_VERIFYING 2.5s` suppressing continuous walking FPs → `FALL_CONFIRMED` → `FALL_ESCALATED 15s`).
+   - **Telegram Bot Notifier** with interactive inline buttons (`✅ Acknowledge` / `❌ False Alarm`) + Local Buzzer offline fallback + USB-UART auto-reconnect.
+5. **Binary 244-Byte ESP32-S3 Firmware (`firmware/esp32s3_csi_rx_binary`, `firmware/esp32s3_csi_tx_beacon`)**:
+   - 7.4× smaller wire frame (`244 B` vs `1,800 B` ASCII) with CRC-16/CCITT-FALSE, hardware `agc_gain`/`fft_gain` telemetry, and optional auto-lock Manual RX Gain — unlocking >350 Hz at 921,600 baud. `scripts/parse_csi.py` auto-detects both Binary and Legacy ASCII transparently.
+
+### Production Quickstart Commands
+```powershell
+# 1. Re-run Real-Only 5-Fold Ablation & build model/saved/production_fall_model.pkl
+python model/ablation_benchmark.py
+
+# 2. Configure Telegram Bot alerts (optional — buzzer always works offline)
+set TELEGRAM_BOT_TOKEN=<your_bot_token>
+python scripts/test_telegram.py --discover-chat-id
+set TELEGRAM_CHAT_ID=<your_chat_id>
+python scripts/test_telegram.py --send-test
+
+# 3. Launch Production 60 FPS Dashboard (with 10s Room Calibration + State Machine + Telegram)
+python scripts/realtime_unified_monitor.py --port COM3
+
+# 4. Run Automated Tests & 25-Recording Streaming Replay Audit
+pytest -v tests/test_production_pipeline.py
+python scripts/verify_production_replay.py
+```
+
+---
+
 ## Documentation & Project Information
 
 - **Complete Knowledge Base & Presentation Guide**: See [docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md](docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md) for an exhaustive technical report covering RF physics, mathematical derivations, real-world engineering hurdles, and defense presentation scripts.
+- **Firmware Build & Flash Guide**: See [firmware/README.md](firmware/README.md) for ESP-IDF v5.4 binary CSI firmware instructions.
 - **Academic Context**: Saint Gabriel's College — **SG Project Day 2026** (Project SG_106B07).
 - **Core Frameworks**: [Espressif ESP-CSI](https://github.com/espressif/esp-csi), [PyTorch](https://pytorch.org/), [PyQtGraph](https://www.pyqtgraph.org/).

@@ -24,7 +24,10 @@ import logging
 import os
 import sys
 import time
-import winsound
+try:
+    import winsound
+except ImportError:
+    winsound = None  # type: ignore[assignment]
 from datetime import datetime
 from pathlib import Path
 from typing import Optional

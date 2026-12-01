@@ -21,6 +21,7 @@ Contents
 
 from __future__ import annotations
 
+import collections
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
@@ -55,6 +56,7 @@ WAVELENGTH_CH6_M = SPEED_OF_LIGHT / CHANNEL_6_HZ  # ≈ 0.123 m
 # occupied set k ∈ [-58,-2] ∪ [2,58] (114 carriers) survives.
 
 HT40_TOTAL_ENTRIES = 190
+HT40_OCCUPIED_ENTRIES = 114
 _HT40_LLTF_LEN = 62          # 64 minus the 2 invalid first-word entries
 _HT40_HTLTF_LEN = 128
 
@@ -84,9 +86,13 @@ def select_subcarriers(amp: np.ndarray, eps: float = 1.0) -> tuple[np.ndarray, O
     """Pick the occupied subcarrier columns for an amplitude matrix (T, F).
 
     Returns ``(columns, k_or_None)``.  Uses the verified HT40 map when the
-    vector has 190 entries, otherwise the data-driven mask."""
+    vector has 190 entries, passes through all 114 carriers directly for the
+    upgraded binary firmware, otherwise uses the data-driven mask."""
     if amp.shape[1] == HT40_TOTAL_ENTRIES:
         return ht40_htltf_layout()
+    if amp.shape[1] == HT40_OCCUPIED_ENTRIES:
+        _, k = ht40_htltf_layout()
+        return np.arange(HT40_OCCUPIED_ENTRIES), k
     return detect_valid_subcarriers(amp, eps), None
 
 
@@ -453,3 +459,198 @@ def fall_doppler_summary(desc: dict[str, np.ndarray], frame_dt: float) -> dict[s
         "burst_duration_s": float((hi - lo + 1) * frame_dt),
         "post_quiet_ratio": ratio,
     }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# 7. Canonical Streaming Hampel & Hardware AGC Fault Guard
+# ═════════════════════════════════════════════════════════════════════════════
+
+class StreamingHampel:
+    """Quasi-causal streaming equivalent of :func:`hampel_filter`.
+
+    Holds a rolling buffer of ``2k+1`` rows and emits the filtered centre row
+    with bounded look-ahead delay ``k`` samples, matching :func:`hampel_filter`
+    bit-for-bit (same edge padding, MAD constant 1.4826, and replacement rule).
+    """
+
+    def __init__(self, half_window: int = 5, threshold: float = 3.0) -> None:
+        self.k = int(half_window)
+        self.threshold = float(threshold)
+        self._buf: collections.deque[np.ndarray] = collections.deque(
+            maxlen=2 * self.k + 1
+        )
+
+    def reset(self) -> None:
+        self._buf.clear()
+
+    def process(self, x: np.ndarray) -> Optional[np.ndarray]:
+        """Feed one row ``(F,)``; return filtered row for ``i - k`` or ``None``."""
+        x = np.asarray(x, dtype=np.float64)
+        if self.k <= 0:
+            return x.copy()
+        if not self._buf:
+            self._buf.extend([x] * (self.k + 1))
+            return None
+        self._buf.append(x)
+        if len(self._buf) < 2 * self.k + 1:
+            return None
+
+        mat = np.asarray(self._buf, dtype=np.float64)
+        med = np.median(mat, axis=0)
+        mad = _MAD_TO_SIGMA * np.median(np.abs(mat - med), axis=0)
+        out = mat[self.k].copy()
+        mask = (mad > 0) & (np.abs(mat[self.k] - med) > self.threshold * mad)
+        out[mask] = med[mask]
+        return out
+
+
+class AGCFaultGuard:
+    """Online detector for ESP32-S3 PHY AGC common-mode gain-glitch frames.
+
+    Detects synchronous multiplicative jumps across energetic subcarriers::
+
+        lr_k = log(amp_k[t] / amp_k[t-1]),  m = mean(lr),  s = std(lr)
+        is_glitch <=> |m| >= log_mag_thresh and s <= uniformity_tol
+
+    Improvements over v1:
+    * Startup glitch resilience: if the very first packet was a glitch and the
+      following packet agrees with a candidate new level, re-baselines cleanly
+      instead of clamping frames 1..hold_limit to a corrupt packet 0.
+    * Optional hardware ``agc_gain`` telemetry hook (populated by the upgraded
+      binary firmware) for deterministic gain-step awareness.
+    """
+
+    def __init__(
+        self,
+        log_mag_thresh: float = 0.69,
+        uniformity_tol: float = 0.35,
+        hold_limit: int = 3,
+        mask_percentile: float = 40.0,
+    ) -> None:
+        self._log_mag_thresh = float(log_mag_thresh)
+        self._uniformity_tol = float(uniformity_tol)
+        self._hold_limit = int(hold_limit)
+        self._mask_percentile = float(mask_percentile)
+        self._prev: Optional[np.ndarray] = None
+        self._candidate: Optional[np.ndarray] = None
+        self._held = 0
+        self._seen = 0
+        self._prev_agc_gain: Optional[int] = None
+
+    def reset(self) -> None:
+        self._prev = None
+        self._candidate = None
+        self._held = 0
+        self._seen = 0
+        self._prev_agc_gain = None
+
+    def check(
+        self,
+        amp: np.ndarray,
+        agc_gain: Optional[int] = None,
+    ) -> tuple[bool, float]:
+        """Return ``(gain_ok, mean_log_ratio)`` for one amplitude frame."""
+        x = np.asarray(amp, dtype=np.float64)
+        self._seen += 1
+        if self._prev is None or self._prev.shape != x.shape:
+            self._prev = x.copy()
+            self._candidate = None
+            self._held = 0
+            self._prev_agc_gain = agc_gain
+            return True, 0.0
+
+        prev = self._prev
+        thr = float(np.percentile(prev, self._mask_percentile))
+        mask = prev > max(thr, 1e-6)
+        if int(mask.sum()) < 8:
+            self._prev = x.copy()
+            self._prev_agc_gain = agc_gain
+            return True, 0.0
+
+        eps = 1e-6
+        lr = np.log((x[mask] + eps) / (prev[mask] + eps))
+        m = float(lr.mean())
+        s = float(lr.std())
+
+        # Hardware telemetry hint: if firmware explicitly reports an AGC step
+        # AND a smaller common-mode jump (>= 0.45 ~ 4 dB) occurs uniformly,
+        # treat it as an AGC transition glitch as well.
+        hw_step = (
+            agc_gain is not None
+            and self._prev_agc_gain is not None
+            and agc_gain != self._prev_agc_gain
+        )
+        eff_thresh = min(self._log_mag_thresh, 0.45) if hw_step else self._log_mag_thresh
+        is_glitch = abs(m) >= eff_thresh and s <= self._uniformity_tol
+
+        if is_glitch:
+            # Startup-glitch guard: if packet 0 was corrupted, packets 1 and 2
+            # will agree closely with each other while differing from packet 0.
+            if self._seen <= 4 and self._candidate is not None:
+                lr_c = np.log((x[mask] + eps) / (self._candidate[mask] + eps))
+                if abs(float(lr_c.mean())) < 0.30 and float(lr_c.std()) < 0.35:
+                    self._prev = x.copy()
+                    self._candidate = None
+                    self._held = 0
+                    self._prev_agc_gain = agc_gain
+                    return True, m
+            self._candidate = x.copy()
+            if self._held < self._hold_limit:
+                self._held += 1
+                return False, m
+            self._held = 0
+            self._candidate = None
+            self._prev = x.copy()
+            self._prev_agc_gain = agc_gain
+            return True, m
+
+        self._prev = x.copy()
+        self._candidate = None
+        self._prev_agc_gain = agc_gain
+        if abs(m) < 0.35:
+            self._held = 0
+        return True, m
+
+
+def apply_agc_guard_offline(
+    amp: np.ndarray,
+    log_mag_thresh: float = 0.69,
+    uniformity_tol: float = 0.35,
+    hold_limit: int = 3,
+) -> tuple[np.ndarray, int]:
+    """Run :class:`AGCFaultGuard` offline across a recording ``(T, F)`` so
+    training and real-time inference see identical AGC suppression.
+
+    Returns ``(cleaned_amp, n_glitches_suppressed)``.
+    """
+    amp = np.asarray(amp, dtype=np.float64)
+    if amp.ndim != 2 or amp.shape[0] < 2:
+        return amp.copy(), 0
+
+    clean = amp.copy()
+    # Guard against an isolated glitch on packet 0 using local median of packets 1..5
+    if clean.shape[0] >= 6:
+        ref = np.median(clean[1:6], axis=0)
+        thr = float(np.percentile(ref, 40.0))
+        mask = ref > max(thr, 1e-6)
+        if int(mask.sum()) >= 8:
+            lr0 = np.log((clean[0, mask] + 1e-6) / (ref[mask] + 1e-6))
+            if abs(float(lr0.mean())) >= log_mag_thresh and float(lr0.std()) <= uniformity_tol:
+                clean[0] = ref
+
+    guard = AGCFaultGuard(
+        log_mag_thresh=log_mag_thresh,
+        uniformity_tol=uniformity_tol,
+        hold_limit=hold_limit,
+    )
+    last_good = clean[0].copy()
+    n_glitches = 0
+    for i in range(clean.shape[0]):
+        ok, _ = guard.check(clean[i])
+        if not ok:
+            clean[i] = last_good
+            n_glitches += 1
+        else:
+            last_good = clean[i].copy()
+    return clean, n_glitches
+

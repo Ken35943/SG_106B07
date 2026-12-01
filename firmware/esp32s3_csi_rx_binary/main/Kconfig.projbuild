@@ -1,0 +1,43 @@
+menu "SG_106B07 Binary CSI Receiver Configuration"
+
+    config CSI_WIFI_CHANNEL
+        int "Wi-Fi Primary Channel"
+        range 1 13
+        default 6
+        help
+            2.4 GHz Wi-Fi channel matching the CSI transmitter (default: Channel 6).
+
+    config CSI_UART_BAUD_RATE
+        int "UART Baud Rate"
+        default 921600
+        help
+            Serial baud rate for binary CSI streaming. At 921600 baud,
+            244-byte binary frames sustain >350 Hz with zero drops.
+
+    config CSI_USE_USB_SERIAL_JTAG
+        bool "Stream binary frames over ESP32-S3 Native USB-Serial-JTAG (12 Mbps)"
+        default n
+        help
+            Enable to use ESP32-S3 built-in USB-CDC instead of external UART bridge.
+            When disabled, uses UART0 at CSI_UART_BAUD_RATE.
+
+    config CSI_FILTER_MAC_ENABLE
+        bool "Filter incoming CSI frames by Transmitter MAC prefix (1A:00:00:... or specific MAC)"
+        default n
+        help
+            Drop unrelated ambient Wi-Fi frames on-chip before serializing.
+
+    config CSI_TX_MAC_ADDR
+        string "Target Transmitter MAC (AA:BB:CC:DD:EE:FF)"
+        default "1A:00:00:00:00:01"
+        depends on CSI_FILTER_MAC_ENABLE
+
+    config CSI_AUTO_LOCK_GAIN
+        bool "Auto-calibrate and lock manual RX gain after first 100 packets (eliminates AGC dithering)"
+        default y
+        help
+            When enabled, measures median AGC/FFT gain over the first 100 packets
+            and locks PHY RX gain (if supported by ESP-IDF PHY API) to prevent
+            +/- 6 dB AGC step jumps in fixed indoor installations.
+
+endmenu
