@@ -4,12 +4,13 @@
 
 dual:
   enabled: true
-  ports: ["COM3", "COM5"]            # [Rx1 (6 dBi), Rx2 (6 dBi)]
+  tx_port: "COM5"                    # Tx Beacon (short ~2-3 dBi antenna, eFuse MAC e8:3d:c1:f2:59:74, soft MAC 1A:00:00:00:00:01)
+  ports: ["COM3", "COM4"]            # [Rx1 (6 dBi, MAC ac:a7:04:2c:2b:e8), Rx2 (6 dBi, MAC ac:a7:04:2c:41:dc)]
   baud_rate: 921600
   sync:
     mode: id_aligned                 # Sync by Tx-generated sequence ID
-    max_lag_ids: 40                  # ~0.8 s worst-case fusion latency at 50 Hz
-    interp_max_gap: 20               # Interpolate <=20-id gaps (~0.4 s at 50 Hz)
+    max_lag_ids: 40                  # ~0.4 s worst-case sync buffer at 100 Hz
+    interp_max_gap: 20               # Interpolate <=20-id gaps (~0.2 s at 100 Hz)
   paths:
     data_raw: "data/raw_dual"
     data_processed: "data/processed_dual"

@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 
 #include "nvs_flash.h"
+#include "esp_mac.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -37,15 +38,20 @@ typedef struct __attribute__((packed)) {
 } csi_beacon_payload_t;
 
 static volatile uint32_t s_seq = 0;
+static volatile uint32_t s_send_err = 0;
 
 static void tx_timer_cb(void *arg)
 {
+    (void)arg;
     csi_beacon_payload_t pkt = {
         .magic = 0x53474353U, /* "SGCS" */
         .seq   = s_seq++,
         .tx_us = (uint64_t)esp_timer_get_time(),
     };
-    esp_now_send(s_broadcast_mac, (const uint8_t *)&pkt, sizeof(pkt));
+    esp_err_t err = esp_now_send(s_broadcast_mac, (const uint8_t *)&pkt, sizeof(pkt));
+    if (err != ESP_OK) {
+        s_send_err++;
+    }
 }
 
 void app_main(void)
@@ -63,14 +69,15 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_mac(WIFI_IF_STA, s_custom_tx_mac));
-    ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT40));
-    ESP_ERROR_CHECK(esp_wifi_set_channel(CSI_TX_CHANNEL, WIFI_SECOND_CHAN_BELOW));
+    ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    ESP_ERROR_CHECK(esp_wifi_set_channel(CSI_TX_CHANNEL, WIFI_SECOND_CHAN_BELOW));
+    ESP_ERROR_CHECK(esp_wifi_set_mac(WIFI_IF_STA, s_custom_tx_mac));
 
     /* Configure ESP-NOW broadcast peer at HT40 MCS0 for deterministic HT-LTF CSI */
     ESP_ERROR_CHECK(esp_now_init());
+    ESP_ERROR_CHECK(esp_now_set_pmk((uint8_t *)"pmk1234567890123"));
     esp_now_peer_info_t peer = {0};
     memcpy(peer.peer_addr, s_broadcast_mac, 6);
     peer.channel = CSI_TX_CHANNEL;
@@ -84,7 +91,7 @@ void app_main(void)
         .ersu    = false,
         .dcm     = false,
     };
-    esp_now_set_peer_rate_config(s_broadcast_mac, &rate_cfg);
+    ESP_ERROR_CHECK(esp_now_set_peer_rate_config(s_broadcast_mac, &rate_cfg));
 
     const esp_timer_create_args_t timer_args = {
         .callback = &tx_timer_cb,
@@ -94,11 +101,12 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_timer_create(&timer_args, &timer));
     ESP_ERROR_CHECK(esp_timer_start_periodic(timer, CSI_TX_PERIOD_US));
 
-    ESP_LOGI(TAG, "HT40 CSI TX Beacon started on ch %d @ %d Hz (MAC 1A:00:00:00:00:01)",
-             CSI_TX_CHANNEL, CSI_TX_RATE_HZ);
+    ESP_LOGI(TAG, "HT40 CSI TX Beacon started on ch %d @ %d Hz (MAC " MACSTR ")",
+             CSI_TX_CHANNEL, CSI_TX_RATE_HZ, MAC2STR(s_custom_tx_mac));
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(5000));
-        ESP_LOGI(TAG, "Sent %lu beacons", (unsigned long)s_seq);
+        ESP_LOGI(TAG, "Sent %lu beacons (errors=%lu)",
+                 (unsigned long)s_seq, (unsigned long)s_send_err);
     }
 }

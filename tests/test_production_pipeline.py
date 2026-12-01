@@ -346,3 +346,162 @@ def test_production_detector_resampler_no_drop_and_replay() -> None:
     det.process_packet(0.60 + 0.12, np.full(114, 30.0) + rng.normal(0, 0.2, 114))
     assert det.filt_count - before >= 11
     det.close()
+
+
+# ── 7. Binary Signed FFT Gain, Wrap-Around & Dual-Link Fusion Tests ──────────
+
+def test_binary_frame_negative_fft_gain_roundtrip() -> None:
+    iq = np.full(2 * HT40_OCCUPIED_ENTRIES, 12, dtype=np.int8)
+    frame = encode_csi_binary_frame(
+        iq_int8=iq,
+        pkt_id=65535,
+        timestamp_us=123456,
+        rssi=-52,
+        channel=6,
+        agc_gain=29,
+        fft_gain=-6,
+        flags=BIN_FLAG_HT40_HTLTF | BIN_FLAG_GAIN_VALID | BIN_FLAG_GAIN_LOCKED,
+    )
+    pkt = parse_csi_binary_frame(frame)
+    assert pkt["id"] == 65535
+    assert pkt["agc_gain"] == 29
+    assert pkt["fft_gain"] == -6
+    assert pkt["gain_locked"] is True
+
+
+def test_dual_csi_reader_binary_and_pkt_id_wraparound() -> None:
+    from dual_link import DualCSIReader, LinkPacket
+
+    reader = DualCSIReader(ports=("DUMMY1", "DUMMY2"))
+    raw_ids = [65533, 65534, 65535, 0, 1, 2, 3]
+    amp_a = np.full(114, 25.0, dtype=np.float64)
+    amp_b = np.full(114, 35.0, dtype=np.float64)
+
+    for idx, rid in enumerate(raw_ids):
+        pid_a = reader.workers[0]._unwrap_pkt_id(rid, is_binary=True)
+        pid_b = reader.workers[1]._unwrap_pkt_id(rid, is_binary=True)
+        t_us = (idx + 1) * 10_000.0
+        reader.workers[0].q.append(LinkPacket(pkt_id=pid_a, t_us=t_us, amp=amp_a, is_binary=True, raw_pkt_id=rid))
+        reader.workers[1].q.append(LinkPacket(pkt_id=pid_b, t_us=t_us, amp=amp_b, is_binary=True, raw_pkt_id=rid))
+
+    frames = reader.read_available(max_frames=32)
+    assert len(frames) == len(raw_ids)
+    for _, fused in frames:
+        assert fused.shape == (2, 114)
+        np.testing.assert_allclose(fused[0], 25.0)
+        np.testing.assert_allclose(fused[1], 35.0)
+
+
+def test_dual_link_detector_blindspot_walk_suppression_and_failover() -> None:
+    bundle_path = _ROOT / "model" / "saved" / "production_fall_model.pkl"
+    if not bundle_path.exists():
+        pytest.skip("production_fall_model.pkl not built yet")
+
+    from dual_link import DualLinkProductionDetector
+
+    rng = np.random.default_rng(101)
+    base = RoomBaseline(energy_bg=0.12, cm_bg=0.04, fs_bg=0.08, calibrated=True)
+
+    # A) Orthogonal blind spot: fall ONLY on Rx2 (real fall CSV), Rx1 stays quiet -> FALL_CONFIRMED
+    csv_path = _ROOT / "data" / "raw" / "fall_forward" / "sample_20260909_200400.csv"
+    df = pd.read_csv(csv_path)
+    amp_fall = df[[c for c in df.columns if c.startswith("amplitude_")]].values.astype(np.float64)
+    t_fall = timestamps_to_seconds(df["timestamp"].values.astype(np.float64))
+
+    det_a = DualLinkProductionDetector(
+        bundle_path=bundle_path,
+        config={},
+        calibration_seconds=0.0,
+        beep_enabled=False,
+        enable_notifications=False,
+        initial_baselines=(base, base),
+    )
+    events_a = []
+    for k, (ts, row_b) in enumerate(zip(t_fall, amp_fall)):
+        row_a = np.full(114, 30.0) + rng.normal(0.0, 0.25, 114)
+        det_a.process_link_packet(0, float(ts), row_a, now_wall=float(ts))
+        out = det_a.process_link_packet(1, float(ts), row_b, now_wall=float(ts))
+        if out:
+            events_a.extend(e.event_type for e in out["events"])
+
+    # Append 3 s post-fall stillness on floor on both links
+    last_t = float(t_fall[-1])
+    tail_b = np.median(amp_fall[-20:], axis=0)
+    for k in range(1, 301):
+        ts = last_t + k * 0.01
+        row_a = np.full(114, 30.0) + rng.normal(0.0, 0.25, 114)
+        row_b = np.clip(tail_b * (1.0 + rng.normal(0.0, 0.02, size=tail_b.shape)), 1.0, 500.0)
+        det_a.process_link_packet(0, ts, row_a, now_wall=ts)
+        out = det_a.process_link_packet(1, ts, row_b, now_wall=ts)
+        if out:
+            events_a.extend(e.event_type for e in out["events"])
+
+    assert "FALL_CONFIRMED" in events_a
+    assert det_a.link_mode == "DUAL-90°"
+    det_a.close()
+
+    # B) Cross-zone walking suppression: Rx1 has impact at t=2.5s then quiets,
+    #    while Rx2 keeps showing walking motion -> must emit WALK_SUPPRESSED (no FALL_CONFIRMED)
+    det_b = DualLinkProductionDetector(
+        bundle_path=bundle_path,
+        config={},
+        calibration_seconds=0.0,
+        beep_enabled=False,
+        enable_notifications=False,
+        initial_baselines=(base, base),
+    )
+    det_b.bundle = MagicMock()
+    # High fall confidence when t is around 2.5s on Rx1, low otherwise
+    def _mock_pred(feat, spec):
+        return {"p_fall": 0.92 if 2.0 <= det_b.branches[0].stream_time_s <= 3.0 else 0.10}
+
+    det_b.bundle.predict_fall_proba.side_effect = _mock_pred
+    events_b = []
+    phase_sc = np.linspace(0, 6 * np.pi, 114)
+    for i in range(650):  # 6.5 s @ 100 Hz
+        ts = i * 0.01
+        if 200 <= i < 270:
+            row_a = 30.0 + 18.0 * np.sin(np.pi * (i - 200) / 70.0) + rng.normal(0, 0.5, 114)
+        else:
+            row_a = 30.0 + rng.normal(0, 0.25, 114)
+        # Rx2 continues walking after t=2.5s
+        if i >= 240:
+            row_b = 30.0 + 4.5 * np.sin(0.20 * i + phase_sc) + rng.normal(0, 0.5, 114)
+        else:
+            row_b = 30.0 + rng.normal(0, 0.25, 114)
+        det_b.process_link_packet(0, ts, np.clip(row_a, 1.0, 200.0), now_wall=ts)
+        out = det_b.process_link_packet(1, ts, np.clip(row_b, 1.0, 200.0), now_wall=ts)
+        if out:
+            events_b.extend(e.event_type for e in out["events"])
+
+    assert "IMPACT_CANDIDATE" in events_b
+    assert "WALK_SUPPRESSED" in events_b
+    assert "FALL_CONFIRMED" not in events_b
+    det_b.close()
+
+    # C) Auto-failover when Rx2 drops out mid-stream
+    det_c = DualLinkProductionDetector(
+        bundle_path=bundle_path,
+        config={},
+        calibration_seconds=0.0,
+        beep_enabled=False,
+        enable_notifications=False,
+        initial_baselines=(base, base),
+        failover_timeout_s=2.0,
+    )
+    modes = []
+    for i in range(600):
+        ts = i * 0.01
+        row_a = 30.0 + rng.normal(0, 0.25, 114)
+        out = det_c.process_link_packet(0, ts, row_a, now_wall=ts)
+        if out:
+            modes.append(out["link_mode"])
+        if i < 250:
+            row_b = 30.0 + rng.normal(0, 0.25, 114)
+            out2 = det_c.process_link_packet(1, ts, row_b, now_wall=ts)
+            if out2:
+                modes.append(out2["link_mode"])
+
+    assert "DUAL-90°" in modes
+    assert modes[-1] == "FAILOVER_RX1"
+    det_c.close()

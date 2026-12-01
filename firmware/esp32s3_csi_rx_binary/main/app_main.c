@@ -53,8 +53,6 @@
 #include "driver/usb_serial_jtag.h"
 #endif
 
-static const char *TAG = "CSI_RX_BIN";
-
 /* ── Wire Protocol Constants ──────────────────────────────────────────────── */
 #define CSI_MAGIC_0          0xAA
 #define CSI_MAGIC_1          0x55
@@ -66,12 +64,22 @@ static const char *TAG = "CSI_RX_BIN";
 #define HT40_LLTF_PAIRS      64
 #define HT40_HTLTF_PAIRS     128
 #define HT40_OCCUPIED_COUNT  114  /* k in [-58,-2] U [2,58] */
-#define CSI_FRAME_BYTES      (14 + 2 * HT40_OCCUPIED_COUNT + 2)  /* 244 bytes */
-#define CSI_QUEUE_DEPTH      64
+#define CSI_FRAME_BYTES            (14 + 2 * HT40_OCCUPIED_COUNT + 2)  /* 244 bytes */
+#define CSI_QUEUE_DEPTH            64
+#define CSI_BEACON_MAGIC           0x53474353U /* "SGCS" */
+#define ESPNOW_USER_PAYLOAD_OFFSET 15
 
-/* Weak declarations for Espressif PHY manual RX gain APIs (available in ESP-IDF v5.x) */
-extern void phy_fft_scale_force(bool force_en, uint8_t force_value) __attribute__((weak));
-extern void phy_force_rx_gain(int force_en, int force_value) __attribute__((weak));
+/* Strong declarations for Espressif ESP32-S3 PHY manual RX gain APIs (verified in libphy.a for v5.4.4) */
+#if CONFIG_IDF_TARGET_ESP32S3
+extern void phy_fft_scale_force(bool force_en, uint8_t force_value);
+extern void phy_force_rx_gain(int force_en, int force_value);
+#endif
+
+typedef struct __attribute__((packed)) {
+    uint32_t magic;
+    uint32_t seq;
+    uint64_t tx_us;
+} csi_beacon_payload_t;
 
 typedef struct __attribute__((packed)) {
     uint8_t  magic[2];
@@ -81,7 +89,7 @@ typedef struct __attribute__((packed)) {
     int8_t   rssi;
     uint8_t  channel;
     uint8_t  agc_gain;
-    uint8_t  fft_gain;
+    int8_t   fft_gain;
     uint8_t  n_subcarriers;
     int8_t   iq[2 * HT40_OCCUPIED_COUNT];
     uint16_t crc16;
@@ -89,29 +97,48 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(csi_bin_frame_t) == CSI_FRAME_BYTES, "csi_bin_frame_t size mismatch");
 
-/* Mirror of ESP32-S3 PHY RX metadata layout for AGC/FFT gain extraction */
-typedef struct {
-    unsigned : 32;
-    unsigned : 32;
-    unsigned : 32;
-    unsigned : 32;
-    unsigned : 32;
-    unsigned : 16;
-    unsigned fft_gain : 8;
-    unsigned agc_gain : 8;
-} phy_rx_gain_overlay_t;
-
 /* ── Global State ─────────────────────────────────────────────────────────── */
 static QueueHandle_t s_frame_queue = NULL;
 static uint8_t s_occupied_pair_idx[HT40_OCCUPIED_COUNT];
-static volatile uint16_t s_seq_counter = 0;
 static volatile bool s_gain_locked = false;
 
 #if CONFIG_CSI_AUTO_LOCK_GAIN
 #define GAIN_CAL_SAMPLES 100
-static uint32_t s_agc_sum = 0;
-static uint32_t s_fft_sum = 0;
+static uint8_t s_agc_samples[GAIN_CAL_SAMPLES];
+static int8_t  s_fft_samples[GAIN_CAL_SAMPLES];
 static uint32_t s_gain_cal_cnt = 0;
+
+static uint8_t median_u8(const uint8_t *vals, size_t n)
+{
+    uint8_t buf[GAIN_CAL_SAMPLES];
+    memcpy(buf, vals, n);
+    for (size_t i = 1; i < n; ++i) {
+        uint8_t key = buf[i];
+        size_t j = i;
+        while (j > 0 && buf[j - 1] > key) {
+            buf[j] = buf[j - 1];
+            --j;
+        }
+        buf[j] = key;
+    }
+    return buf[n / 2];
+}
+
+static int8_t median_i8(const int8_t *vals, size_t n)
+{
+    int8_t buf[GAIN_CAL_SAMPLES];
+    memcpy(buf, vals, n);
+    for (size_t i = 1; i < n; ++i) {
+        int8_t key = buf[i];
+        size_t j = i;
+        while (j > 0 && buf[j - 1] > key) {
+            buf[j] = buf[j - 1];
+            --j;
+        }
+        buf[j] = key;
+    }
+    return buf[n / 2];
+}
 #endif
 
 #if CONFIG_CSI_FILTER_MAC_ENABLE
@@ -181,31 +208,59 @@ static void wifi_csi_rx_cb(void *ctx, wifi_csi_info_t *info)
     }
 #endif
 
-    const phy_rx_gain_overlay_t *phy_meta = (const phy_rx_gain_overlay_t *)&info->rx_ctrl;
-    uint8_t agc_gain = phy_meta->agc_gain;
-    uint8_t fft_gain = phy_meta->fft_gain;
+    /* Verified ESP32-S3 ESP-IDF v5.4 rx_ctrl byte offsets (from libesp_csi_gain_ctrl.a):
+     * byte 22 = signed int8_t fft_gain, byte 23 = uint8_t agc_gain. */
+    const uint8_t *rx_ctrl_bytes = (const uint8_t *)&info->rx_ctrl;
+    int8_t  fft_gain = (int8_t)rx_ctrl_bytes[22];
+    uint8_t agc_gain = rx_ctrl_bytes[23];
 
-#if CONFIG_CSI_AUTO_LOCK_GAIN
-    if (!s_gain_locked && phy_force_rx_gain != NULL && phy_fft_scale_force != NULL) {
-        s_agc_sum += agc_gain;
-        s_fft_sum += fft_gain;
+#if CONFIG_CSI_AUTO_LOCK_GAIN && CONFIG_IDF_TARGET_ESP32S3
+    if (!s_gain_locked && s_gain_cal_cnt < GAIN_CAL_SAMPLES) {
+        s_agc_samples[s_gain_cal_cnt] = agc_gain;
+        s_fft_samples[s_gain_cal_cnt] = fft_gain;
         s_gain_cal_cnt++;
         if (s_gain_cal_cnt >= GAIN_CAL_SAMPLES) {
-            uint8_t mean_agc = (uint8_t)(s_agc_sum / s_gain_cal_cnt);
-            uint8_t mean_fft = (uint8_t)(s_fft_sum / s_gain_cal_cnt);
-            phy_force_rx_gain(1, (int)mean_agc);
-            phy_fft_scale_force(true, mean_fft);
+            uint8_t med_agc = median_u8(s_agc_samples, GAIN_CAL_SAMPLES);
+            int8_t  med_fft = median_i8(s_fft_samples, GAIN_CAL_SAMPLES);
+            phy_force_rx_gain(1, (int)med_agc);
+            phy_fft_scale_force(true, (uint8_t)med_fft);
             s_gain_locked = true;
         }
     }
 #endif
+
+    /* Extract Tx-synchronized sequence ID from ESP-NOW beacon payload so
+     * dual receivers align identically on the exact same over-the-air frame. */
+    uint16_t pkt_id = info->rx_seq;
+    if (info->payload != NULL && info->payload_len >= sizeof(csi_beacon_payload_t)) {
+        bool found = false;
+        if (info->payload_len >= ESPNOW_USER_PAYLOAD_OFFSET + sizeof(csi_beacon_payload_t)) {
+            csi_beacon_payload_t beacon;
+            memcpy(&beacon, info->payload + ESPNOW_USER_PAYLOAD_OFFSET, sizeof(beacon));
+            if (beacon.magic == CSI_BEACON_MAGIC) {
+                pkt_id = (uint16_t)(beacon.seq & 0xFFFFU);
+                found = true;
+            }
+        }
+        if (!found) {
+            size_t limit = info->payload_len - sizeof(csi_beacon_payload_t);
+            for (size_t off = 0; off <= limit; ++off) {
+                csi_beacon_payload_t beacon;
+                memcpy(&beacon, info->payload + off, sizeof(beacon));
+                if (beacon.magic == CSI_BEACON_MAGIC) {
+                    pkt_id = (uint16_t)(beacon.seq & 0xFFFFU);
+                    break;
+                }
+            }
+        }
+    }
 
     csi_bin_frame_t frame;
     frame.magic[0]      = CSI_MAGIC_0;
     frame.magic[1]      = CSI_MAGIC_1;
     frame.flags         = CSI_FLAG_HT40_HTLTF | CSI_FLAG_GAIN_VALID |
                           (s_gain_locked ? CSI_FLAG_GAIN_LOCKED : 0U);
-    frame.pkt_id        = s_seq_counter++;
+    frame.pkt_id        = pkt_id;
     frame.timestamp_us  = info->rx_ctrl.timestamp;
     frame.rssi          = (int8_t)info->rx_ctrl.rssi;
     frame.channel       = (uint8_t)info->rx_ctrl.channel;
@@ -274,14 +329,15 @@ static void init_wifi_csi(void)
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT40));
-    ESP_ERROR_CHECK(esp_wifi_set_channel(CONFIG_CSI_WIFI_CHANNEL, WIFI_SECOND_CHAN_BELOW));
+    ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
+    ESP_ERROR_CHECK(esp_wifi_set_channel(CONFIG_CSI_WIFI_CHANNEL, WIFI_SECOND_CHAN_BELOW));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
 
     /* Enable ESP-NOW reception so broadcast beacons trigger CSI cleanly */
     ESP_ERROR_CHECK(esp_now_init());
+    ESP_ERROR_CHECK(esp_now_set_pmk((uint8_t *)"pmk1234567890123"));
 
     wifi_csi_config_t csi_cfg = {
         .lltf_en           = true,
@@ -289,8 +345,14 @@ static void init_wifi_csi(void)
         .stbc_htltf2_en    = false,
         .ltf_merge_en      = true,
         .channel_filter_en = false,
+#if CONFIG_CSI_MANUAL_SCALE
+        .manu_scale        = true,
+        .shift             = CONFIG_CSI_MANUAL_SHIFT,
+#else
         .manu_scale        = false,
-        .shift             = false,
+        .shift             = 0,
+#endif
+        .dump_ack_en       = false,
     };
     ESP_ERROR_CHECK(esp_wifi_set_csi_config(&csi_cfg));
     ESP_ERROR_CHECK(esp_wifi_set_csi_rx_cb(wifi_csi_rx_cb, NULL));

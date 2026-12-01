@@ -36,7 +36,7 @@ import pyqtgraph as pg
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parse_csi import CSIDataReader, extract_amplitude_phase
-from csi_dsp import ht40_htltf_layout, HT40_TOTAL_ENTRIES
+from csi_dsp import ht40_htltf_layout, HT40_OCCUPIED_ENTRIES, HT40_TOTAL_ENTRIES
 from dual_link import AGCFaultGuard
 from realtime_detect import StreamingHampel
 
@@ -105,8 +105,10 @@ class SingleLinkStreamThread(threading.Thread):
                             continue
 
                         raw_data = pkt.get("raw_data", [])
-                        amp, _ = extract_amplitude_phase(raw_data)
-                        if len(amp) != HT40_TOTAL_ENTRIES:
+                        is_bin = bool(pkt.get("is_binary", False))
+                        amp, _ = extract_amplitude_phase(raw_data, is_binary=is_bin)
+                        n_sc = len(amp)
+                        if n_sc not in (HT40_TOTAL_ENTRIES, HT40_OCCUPIED_ENTRIES):
                             continue  # discard any malformed or truncated packet
 
                         h_amp = self._hampel.process(amp)
@@ -120,8 +122,8 @@ class SingleLinkStreamThread(threading.Thread):
                             pkt_id = -1
 
                         with self.lock:
-                            if self.history_buffer is None or self.history_buffer.shape[1] != HT40_TOTAL_ENTRIES:
-                                self.history_buffer = np.zeros((self.history_len, HT40_TOTAL_ENTRIES), dtype=np.float32)
+                            if self.history_buffer is None or self.history_buffer.shape[1] != n_sc:
+                                self.history_buffer = np.zeros((self.history_len, n_sc), dtype=np.float32)
 
                             self.history_buffer = np.roll(self.history_buffer, -1, axis=0)
                             self.history_buffer[-1, :] = amp
@@ -288,7 +290,7 @@ class DualVisualizerWindow(QMainWindow):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
     parser = argparse.ArgumentParser(description="Ultra-Smooth Dual-Receiver CSI Visualizer")
-    parser.add_argument("--ports", type=str, default="COM3,COM5", help="Comma-separated COM ports (default: COM3,COM5)")
+    parser.add_argument("--ports", type=str, default="COM3,COM4", help="Comma-separated COM ports (default: COM3,COM4)")
     parser.add_argument("--baud", type=int, default=921600, help="Baud rate (default: 921600)")
     args = parser.parse_args()
 

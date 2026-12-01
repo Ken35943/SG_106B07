@@ -66,6 +66,7 @@ from csi_dsp import (
     timestamps_to_seconds,
 )
 from fall_state_machine import FallStateMachine, RoomCalibrator, StateEvent, SystemState
+from dual_link import DualLinkProductionDetector, LinkWorker
 from notifier import AlertPayload, NotificationManager
 from parse_csi import CSIDataReader, extract_amplitude_phase
 from room_invariant_features import (
@@ -655,7 +656,9 @@ def main() -> None:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--config", type=Path, default=_PROJECT_ROOT / "config.yaml")
-    parser.add_argument("--port", type=str, default=None, help="Receiver COM port")
+    parser.add_argument("--port", type=str, default=None, help="Receiver COM port (Rx1)")
+    parser.add_argument("--port2", type=str, default=None, help="Optional 2nd Receiver COM port (Rx2) for Dual-Link 90-deg fusion")
+    parser.add_argument("--dual", action="store_true", help="Enable Dual-Link mode using ports from config_dual.yaml")
     parser.add_argument("--baud", type=int, default=None, help="Baud rate")
     parser.add_argument("--protocol", choices=["auto", "ascii", "binary"], default=None)
     parser.add_argument("--bundle", type=Path, default=None, help="Production model bundle (.pkl)")
@@ -675,6 +678,14 @@ def main() -> None:
 
     cfg = load_config(args.config)
     port = args.port or cfg.get("hardware", {}).get("receiver", {}).get("port", "COM3")
+    port2 = args.port2
+    if args.dual and port2 is None:
+        dual_cfg = load_config(_PROJECT_ROOT / "config_dual.yaml")
+        dual_ports = dual_cfg.get("dual", {}).get("ports", [])
+        if len(dual_ports) >= 2:
+            if args.port is None:
+                port = dual_ports[0]
+            port2 = dual_ports[1]
     baud = args.baud or cfg.get("hardware", {}).get("baud_rate", 921600)
     rt_cfg = cfg.get("realtime", {})
     prod_cfg = cfg.get("production", {})
@@ -685,6 +696,56 @@ def main() -> None:
 
     bundle_path = args.bundle or (_PROJECT_ROOT / prod_cfg.get("model_bundle", "model/saved/production_fall_model.pkl"))
     use_production = (not args.legacy) and bundle_path.exists()
+
+    if use_production and port2 and not args.replay and not args.mock:
+        cal_sec = 0.0 if args.skip_cal else args.cal_seconds
+        dual_det = DualLinkProductionDetector(
+            bundle_path=bundle_path,
+            config=cfg,
+            threshold=args.threshold,
+            stride=stride,
+            calibration_seconds=cal_sec,
+            beep_enabled=beep_enabled,
+            enable_notifications=not args.no_notify,
+        )
+        print("=" * 78)
+        print("  ESP32-S3 CSI Fall Detection — DUAL-LINK 90° PRODUCTION ENGINE")
+        print("=" * 78)
+        print(f"  Receivers        : Rx1={port} | Rx2={port2} @ {baud} baud ({protocol})")
+        print(f"  Model Bundle     : {bundle_path.name} ({dual_det.bundle.model_type})")
+        print(f"  Fall Threshold   : {dual_det.state_machine.fall_threshold * 100:.1f}%")
+        print(f"  Post-Fall Verify : {dual_det.state_machine.verify_seconds:.1f}s stillness | {dual_det.state_machine.escalation_seconds:.0f}s escalation")
+        print(f"  Telegram Alerts  : {'ACTIVE' if (dual_det.telegram and dual_det.telegram.configured) else 'NOT CONFIGURED'}")
+        print("=" * 78)
+
+        w1 = LinkWorker("rx1", port, baud=baud, protocol=protocol, auto_reconnect=auto_reconnect)
+        w2 = LinkWorker("rx2", port2, baud=baud, protocol=protocol, auto_reconnect=auto_reconnect)
+        w1.start()
+        w2.start()
+        print("\n[READY] Monitoring Dual-Link CSI streams... (Press Ctrl+C to stop)\n")
+        try:
+            while True:
+                outs = dual_det.drain_step_workers(w1, w2)
+                if not outs:
+                    time.sleep(0.005)
+                    continue
+                s1, s2 = w1.stats(), w2.stats()
+                out = outs[-1]
+                now_str = datetime.now().strftime("%H:%M:%S")
+                meter = render_meter(out["p_fall"])
+                sys.stdout.write(
+                    f"\r[{now_str}] {out['link_mode']:<12s} {out['state']:<16s} | "
+                    f"Fall: {meter} | SNR={out['snr']:5.1f}x "
+                    f"(R1:{s1['rate_hz']:.0f}Hz R2:{s2['rate_hz']:.0f}Hz)"
+                )
+                sys.stdout.flush()
+        except KeyboardInterrupt:
+            print("\n\n[EXIT] Stopped by user.")
+        finally:
+            w1.stop()
+            w2.stop()
+            dual_det.close()
+        return
 
     if use_production:
         cal_sec = 0.0 if args.skip_cal else args.cal_seconds

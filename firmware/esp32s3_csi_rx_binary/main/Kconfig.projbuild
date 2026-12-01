@@ -23,7 +23,7 @@ menu "SG_106B07 Binary CSI Receiver Configuration"
 
     config CSI_FILTER_MAC_ENABLE
         bool "Filter incoming CSI frames by Transmitter MAC prefix (1A:00:00:... or specific MAC)"
-        default n
+        default y
         help
             Drop unrelated ambient Wi-Fi frames on-chip before serializing.
 
@@ -39,5 +39,21 @@ menu "SG_106B07 Binary CSI Receiver Configuration"
             When enabled, measures median AGC/FFT gain over the first 100 packets
             and locks PHY RX gain (if supported by ESP-IDF PHY API) to prevent
             +/- 6 dB AGC step jumps in fixed indoor installations.
+
+    config CSI_MANUAL_SCALE
+        bool "Lock CSI hardware scaling bit-shift (prevents +/-6 dB auto-scale ping-pong)"
+        default y
+        help
+            When enabled, sets wifi_csi_config_t.manu_scale=true with fixed
+            CSI_MANUAL_SHIFT so hardware does not dynamically toggle bit-shifts
+            between consecutive packets.
+
+    config CSI_MANUAL_SHIFT
+        int "Manual CSI bit-shift (0..15)"
+        range 0 15
+        default 2
+        depends on CSI_MANUAL_SCALE
+        help
+            Fixed hardware shift value used when CSI_MANUAL_SCALE is enabled.
 
 endmenu

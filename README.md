@@ -1,490 +1,265 @@
-# ESP32-S3 WiFi CSI Fall Detection & Activity Monitoring System (Working Demo)
-
-[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch 2.7+ CUDA](https://img.shields.io/badge/PyTorch-2.7%2B%20CUDA-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![ESP-IDF v5.4](https://img.shields.io/badge/ESP--IDF-v5.4-E7352C?style=flat-square&logo=espressif&logoColor=white)](https://github.com/espressif/esp-idf)
-[![Hardware ESP32-S3](https://img.shields.io/badge/Hardware-ESP32--S3-000000?style=flat-square)](https://www.espressif.com/en/products/socs/esp32-s3)
-[![License MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
-[![SG Project Day 2026](https://img.shields.io/badge/Saint%20Gabriel's%20College-SG%20Project%20Day%202026-darkblue?style=flat-square)](docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md)
-
-Device-free, privacy-preserving human activity classification and elderly fall detection working demonstration powered by 2.4 GHz WiFi Channel State Information (CSI) from dual ESP32-S3 microcontrollers and deep learning.
-
----
-
-## Overview
-
-Elderly falls represent a leading cause of fatal and non-fatal injuries worldwide. Conventional monitoring solutions suffer from fundamental trade-offs:
-- **Optical Cameras**: Violate personal privacy, creating blind spots in private quarters such as bedrooms and bathrooms.
-- **Wearable Sensors**: Require continuous user compliance (frequently forgotten, removed before sleep or bathing, or discharged).
-
-This project implements an end-to-end wireless sensing system using **Channel State Information (CSI)** extracted from commodity **ESP32-S3** microcontrollers operating on 2.4 GHz WiFi (802.11n HT40). By tracking multi-path Doppler shifts and amplitude perturbations across 114 active subcarriers, the system detects human presence, classifies activities (walking vs. stationary rest), and identifies sudden falls in real time without requiring cameras, wearables, or ambient lighting.
-
-### Technology Comparison Matrix
-
-| Feature / Modality | Optical Cameras (CCTV) | Wearable Trackers (Smartwatch / Pendants) | Infrared Sensors (PIR) | mmWave Radar (60 GHz) | **ESP32-S3 WiFi CSI (This System)** |
-|:---|:---:|:---:|:---:|:---:|:---:|
-| **Privacy Preservation** | ❌ None (Video recording) | ⚠️ Moderate (Location / biometric data) | ✅ High | ✅ High | **✅ 100% Privacy-Preserving (Zero-Vision)** |
-| **User Compliance** | ✅ Passive | ❌ High burden (Must wear & recharge daily) | ✅ Passive | ✅ Passive | **✅ 100% Device-Free (Zero user compliance)** |
-| **Darkness / Steam Tolerance** | ❌ Fails in total darkness & shower steam | ✅ High | ⚠️ Heat/steam-sensitive | ✅ High | **✅ Complete RF Penetration (Works in 0 Lux & bathroom steam)** |
-| **Non-Line-of-Sight (NLoS)** | ❌ Blocked by blankets, furniture & doors | N/A | ❌ Direct line-of-sight only | ⚠️ Weak wall/blanket penetration | **✅ High Multipath Penetration (2.4 GHz $\lambda \approx 12.3$ cm)** |
-| **Activity Discrimination** | ✅ High (Skeleton tracking) | ⚠️ Impact only (Falls vs jumps) | ❌ Binary motion only (No posture) | ✅ High | **✅ Fine-Grained (Walking vs Sitting vs 95.12% Fall Detection)** |
-| **Hardware Cost** | ⚠️ High ($50 - $150 / node) | ⚠️ Moderate ($30 - $100 / person) | ✅ Very low ($3 - $5) | ❌ Expensive ($50 - $120 / chip) | **✅ Ultra Low-Cost (~$25 / ~800 THB total dual-board system)** |
-| **Deployment Maturity** | Commercial | Commercial | Commercial | Experimental / Commercial | **✅ Working Demo (Live 60 FPS GUI + Real Fall Validation)** |
+<p align="center">
+  <img src="assets/readme_hero_banner.svg" width="100%" alt="ESP32-S3 WiFi CSI Fall Detection Banner" />
+</p>
 
 <p align="center">
-  <img src="assets/hardware_setup.jpg" width="85%" alt="ESP32-S3 Hardware Setup with 6 dBi External Antennas" />
-  <br />
-  <em>Hardware deployment: Dual ESP32-S3 development boards equipped with 6 dBi omni-directional antennas.</em>
+  <a href="https://github.com/espressif/esp-idf"><img src="https://img.shields.io/badge/ESP--IDF-v5.4.4-0F172A?style=flat-square&logo=espressif&logoColor=E7352C" alt="ESP-IDF v5.4.4" /></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-3.11-0F172A?style=flat-square&logo=python&logoColor=3776AB" alt="Python 3.11" /></a>
+  <a href="https://pytorch.org/"><img src="https://img.shields.io/badge/PyTorch-2.0%2B-0F172A?style=flat-square&logo=pytorch&logoColor=EE4C2C" alt="PyTorch 2.0+" /></a>
+  <a href="firmware/README.md"><img src="https://img.shields.io/badge/Target-ESP32--S3%20HT40-0F172A?style=flat-square" alt="Target ESP32-S3 HT40" /></a>
+  <a href="docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md"><img src="https://img.shields.io/badge/Context-SG%20Project%20Day%202026-0F172A?style=flat-square" alt="SG Project Day 2026" /></a>
+</p>
+
+<p align="center">
+  <a href="#architecture">Architecture</a> &middot;
+  <a href="#live-interface">Live Interface</a> &middot;
+  <a href="#hardware-topology">Hardware</a> &middot;
+  <a href="#benchmarks">Benchmarks</a> &middot;
+  <a href="#verification-status">Verification</a> &middot;
+  <a href="#quickstart">Quickstart</a> &middot;
+  <a href="#repository-layout">Repository</a>
 </p>
 
 ---
 
-## System Architecture
+Device-free 2.4 GHz wireless sensing system for passive human activity monitoring and elderly fall detection built on a 3-node **ESP32-S3** dual-receiver array (`802.11n` HT40, Channel 6). The firmware packs 114 occupied HT-LTF subcarriers into **244-byte CRC-16 binary frames** at 100 Hz with manual PHY gain/FFT scaling locked (`0` gain-step glitches), while the host pipeline pairs causal DSP (`0.5–35 Hz` 8th-order SOS), exact gain- and subcarrier-permutation-invariant Doppler/STFT classification (`58,611` NN parameters + `300` ExtraTrees), decision-level Dual-Link fusion with automatic single-link failover, and a 3-stage long-lie verification state machine with Telegram and local buzzer alerting.
 
-```text
-  [Transmitter (Tx) - COM5]                              [Receiver (Rx) - COM3]
-  ESP32-S3 + 6 dBi Antenna                               ESP32-S3 + 6 dBi Antenna
-  ┌─────────────────────────┐                            ┌─────────────────────────┐
-  │ Broadcast 100 Hz Frames │                            │ Extract Raw CSI Payloads│
-  │ Channel 6 (HT40 Mode)   │                            │ 190 Raw IQ Subcarriers  │
-  └────────────┬────────────┘                            └────────────┬────────────┘
-               │                                                      │
-               ▼                                                      ▼
-    [Wireless Multipath Channel]                              [Serial 921,600 Baud]
-    Body movement modulates WiFi carriers                             │
-    via Doppler shifts & scattering                                   ▼
-                                                          [Decoupled Ring Buffer]
-                                                          Zero-latency reader thread
-                                                                      │
-                                                                      ▼
-                                                          [Hardware AGCFaultGuard]
-                                                          Blocks PHY gain-switch steps
-                                                                      │
-                                                                      ▼
-                                                          [Uniform 100 Hz Resampler]
-                                                          Bridges serial arrival jitter
-                                                                      │
-                                                                      ▼
-                                                          [Streaming Hampel Filter]
-                                                          Median outlier suppression (k=3, ~30 ms)
-                                                                      │
-                                                                      ▼
-                                                           [Causal SOS Bandpass]
-                                                           0.5 - 40 Hz 8th-Order (4 SOS)
-                                                                      │
-                                                                      ▼
-                                                          [Sliding Window: 1s (100×20)]
-                                                          PCA & Standard Scaler
-                                                                      │
-                                                                      ▼
-                                                          [CNN-BiLSTM + Attention]
-                                                          Spatial + Temporal Inference
-                                                                      │
-                                          ┌───────────────────────────┴───────────────────────────┐
-                                          ▼                                                       ▼
-                       [Unified Real-Time Dashboard (Flagship)]                      [Standalone Headless Engine]
-                       scripts/realtime_unified_monitor.py                           scripts/realtime_detect.py
-                       60 FPS HUD: Walking / Sitting / Fall Alert                    Terminal CLI Fall Detector
-                       Dual Gauges + Physical Motion Gate + Buzzer                   Threshold: 80% | Audible Buzzer
-```
+| Metric | Measured Result | Scope / Evaluation Basis |
+| :--- | :--- | :--- |
+| **5-Fold Real-Only OOF ROC-AUC** | **`0.9748`** (`PR-AUC 0.7775`) | 25 real recordings (`682` event-aligned windows, zero synthetic data) |
+| **Worst-Case Cross-Room ROC-AUC** | **`0.9750`** (`PR-AUC 0.7763`) | Permuted 114 carriers + `0.25x` gain + `+10 dB` synthetic AGC steps |
+| **25-File Streaming Replay** | **`5/5` Falls &middot; `0/20` ADL FPs** | Original & simulated new room (`25.4 ms/window` CPU, `6.8 ms` inference) |
+| **Live 3-Board Hardware Telemetry** | **`99–100 Hz` &middot; `0` Glitches** | Binary 244B frames on `COM3` + `COM4` (`MANUAL_SCALE SHIFT=2`) |
 
 ---
 
-## Hardware Configuration
+## Architecture
 
-The system is deployed in a single-link bistatic transceiver topology:
+<p align="center">
+  <img src="assets/readme_architecture.svg" width="100%" alt="System Architecture and Dual-Link V-Topology" />
+</p>
 
-| Parameter | Transmitter (Tx) | Receiver (Rx) | Notes |
-|:---|:---|:---|:---|
-| **Microcontroller** | ESP32-S3-WROOM-1 | ESP32-S3-WROOM-1 | Dual-core Xtensa LX7 @ 240 MHz |
-| **Port** | `COM5` | `COM3` | Hardware UART bridge @ 921,600 baud |
-| **Antenna** | 6 dBi External Omni Antenna | 6 dBi External Omni Antenna | Extended link budget & multipath sensitivity |
-| **Power Source** | Dedicated 5V USB Wall Supply | Host PC USB 3.0 Port | Isolated Tx ground prevents noise coupling |
-| **Firmware** | `esp-csi/.../csi_send` | `esp-csi/.../csi_recv` | Espressif ESP-CSI framework on ESP-IDF v5.4 |
-| **WiFi Protocol** | 802.11n HT40 | 802.11n HT40 | 40 MHz channel bandwidth |
-| **RF Channel** | Channel 6 (2437 MHz) | Channel 6 (2437 MHz) | Center frequency with secondary channel |
-| **Packet Rate** | 100 Hz broadcast | ~60-65 Hz serial throughput | Governed by UART baud bandwidth limits |
-
-### Physical Layout
-```text
-    [COM5 - Tx Node]                  Activity & Sensing Zone                [COM3 - Rx Node]
-    ┌───────────────┐                                                        ┌───────────────┐
-    │   ESP32-S3    │◄──────────────────────── 3 - 5 m ─────────────────────►│   ESP32-S3    │
-    │ 6 dBi Antenna │             Direct Line-of-Sight (LoS)                 │ 6 dBi Antenna │
-    └───────────────┘                   Fresnel Ellipsoid                    └───────────────┘
-     Height: ~1.0 m                                                           Height: ~1.0 m
-```
+1. **244-Byte Binary Wire Protocol & Manual PHY Scale Lock**: Stock `esp-csi` ASCII frames (`~1,800 B/pkt`) saturate 921,600 baud UART around 60–75 Hz and exhibit common-mode `+/-6 dB` amplitude ping-pong when ESP32-S3 PHY auto-scale toggles. [`firmware/esp32s3_csi_rx_binary`](firmware/esp32s3_csi_rx_binary/main/app_main.c) extracts the 114 occupied HT-LTF subcarriers into a 244-byte little-endian packet with `CRC-16/CCITT-FALSE`, locks analog RX gain after 100 calibration frames, enforces `CONFIG_CSI_MANUAL_SCALE=y` (`SHIFT=2`, zero `int8` clipping), and synchronizes `pkt_id` against the [`esp32s3_csi_tx_beacon`](firmware/esp32s3_csi_tx_beacon/main/app_main.c) magic (`0x53474353`).
+2. **Causal Host DSP Parity**: [`scripts/csi_dsp.py`](scripts/csi_dsp.py) runs identically across offline training and live inference: [`AGCFaultGuard`](scripts/csi_dsp.py) (with 5-packet startup median recovery), hardware `timestamp_us` reconstruction into a uniform `100 Hz` grid via [`StreamingResampler`](scripts/csi_dsp.py), quasi-causal `StreamingHampel`, and a stateful 8th-order (`4` biquad) `0.5–35 Hz` Butterworth SOS bandpass filter.
+3. **Gain- & Subcarrier-Permutation-Invariant Hybrid Model**: [`scripts/room_invariant_features.py`](scripts/room_invariant_features.py) computes 34 room-normalized Doppler/SVD features and a `3 x 23 x 16` log-STFT tensor (`Common-Mode LoS`, `Top-1 Frequency-Selective SVD`, `Subcarrier-Mean PSD`) with zero drift across `0.25x–4.0x` gain changes or arbitrary subcarrier permutations. [`model/room_invariant_models.py`](model/room_invariant_models.py) blends 300 ExtraTrees (`0.5`) with a temperature-scaled (`T = 0.4996`) 58,611-parameter BiLSTM (`0.5`).
+4. **Decision-Level Dual-Link Fusion & 3-Stage Long-Lie FSM**: [`scripts/dual_link.py`](scripts/dual_link.py) unwraps 16-bit `pkt_id` across `65535 -> 0`, interleaves `Rx1` and `Rx2` chronologically via `rx_monotonic` (`drain_step_workers`), applies an `OR` impact trigger with `max(snr_rx1, snr_rx2)` stillness monitoring to prevent parallel-walking blind spots, and automatically fails over to Single-Link if one board disconnects. [`scripts/fall_state_machine.py`](scripts/fall_state_machine.py) requires `2.5 s` of post-impact stillness (`CALIBRATING 10s -> IDLE/ACTIVE -> IMPACT_VERIFYING 2.5s -> FALL_CONFIRMED -> FALL_ESCALATED 15s`) to block continuous-walking false positives before firing Telegram inline alerts ([`scripts/notifier.py`](scripts/notifier.py)) and `winsound` buzzer fallback.
 
 ---
 
-## Core Engineering Innovations
+## Live Interface
 
-### 1. Hardware AGC Step Suppression (`AGCFaultGuard`)
-At fringe signal levels, the ESP32 Wi-Fi PHY AGC switches internal analog gain stages (e.g. LNA/VGA steps 24 $\leftrightarrow$ 26). Because firmware gain compensation operates with a single-packet latency relative to analog switching, raw CSI amplitudes occasionally suffer instantaneous common-mode gain jumps across all subcarriers simultaneously (empirically $\approx \pm 6 \text{ dB}$, up to $+10$ to $+20 \text{ dB}$ under severe dithering).
-- **The Solution**: An online metric tracking frame-to-frame log-ratio uniformity across subcarriers:
-  $$\mu = \text{mean}\left(\log \frac{A_k[t]}{A_k[t-1]}\right), \quad \sigma = \text{std}\left(\log \frac{A_k[t]}{A_k[t-1]}\right)$$
-  When $\sigma \approx 0$ (< 0.35) while $|\mu|$ is large (> 0.69 $\approx 6 \text{ dB}$), the frame is flagged as an artificial gain step and suppressed, preventing severe filter ringing.
-- **Note**: `AGCFaultGuard` is directly integrated into the primary streaming pipeline of the Flagship Unified Dashboard (`scripts/realtime_unified_monitor.py`), as well as `realtime_activity_demo.py`, `visualize_dual.py`, and `dual_link.py`.
+<p align="center">
+  <img src="assets/readme_gui_dual.png" width="49%" alt="Dual-Link 60 FPS Monitor Dashboard on COM3 and COM4" />
+  <img src="assets/readme_gui_fall.png" width="49%" alt="Real Fall Confirmation in Unified Monitor" />
+</p>
 
-### 2. Streaming Hampel Filter (`StreamingHampel`, Low-Latency / Quasi-Causal)
-Isolated packet corruptions and RF noise impulses act as step inputs to narrow IIR bandpass filters, causing impulse ringing.
-- **The Solution**: A streaming sliding-window Hampel filter with bounded look-ahead delay ($\approx 30\text{ ms}$ at 100 Hz due to a centered $2k+1=7$ window with half-window $k=3$) computing the rolling median and Median Absolute Deviation (MAD):
-  $$\text{MAD} = 1.4826 \times \text{median}(|x - \text{median}(x)|)$$
-  Outliers exceeding threshold $\times \text{MAD}$ are replaced with the local median prior to bandpass filtering, stabilizing the IIR state.
-
-### 3. Butterworth SOS Bandpass (0.5 - 40 Hz, order=4 per edge → 8th-order, 4 biquads)
-Human torso movement during a fall produces characteristic Doppler frequencies:
-$$f_D \le \frac{2v}{\lambda} \approx 16 \text{ Hz per m/s} \implies 32 - 49 \text{ Hz theoretical upper bound for fall}$$
-- Traditional 10 Hz low-pass filters eliminate the critical fall transient.
-- Non-causal zero-phase filtering (`filtfilt`) cannot run in real time.
-- **The Solution**: A stateful, causal 8th-order Butterworth band-pass implemented as 4 second-order sections (SOS). The 0.5 Hz high-pass edge removes static DC multipath from walls and furniture; the 40 Hz low-pass edge rejects high-frequency noise while preserving rapid fall signatures.
-
-### 4. Leakage-Free Machine Learning Pipeline
-Overlapping sliding windows extracted from time-series recordings share temporal information. Randomly partitioning windows into train/test sets contaminates test distributions, artificially inflating validation accuracy.
-- **The Solution**: The dataset is segmented strictly at the recording session level using `GroupShuffleSplit` on `groups.npy`. Windows from any given physical recording session exist entirely in the training split or the test split, never both.
-- **Note on Current Data**: The dataset integrates **real physical human falls** (`fall_forward`: 5 physical fall recordings on safety padding with 17x to 109x Doppler signal contrast over quiet baseline) alongside real daily activities (`walking`: 10 recordings, `sitting_down`: 10 recordings). Due to human subject safety considerations (preventing acute injury to the investigator), lateral fall directions (`fall_backward`, `fall_sideways`) retain kinematic simulations. See [Limitations](docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md#9-ข้อจำกัดของโครงงาน-limitations).
+- **Left — Live Dual-Link V-Topology (`python scripts/realtime_unified_monitor.py --dual`)**: Precision RF-instrument workspace streaming live from `COM3` (`RX1`, `101.0 Hz`, `-50 dBm`, `AGC:40 FFT:+18 [LCK]`) and `COM4` (`RX2`, `97.0 Hz`, `-59 dBm`, `AGC:44 FFT:+17 [LCK]`) in `DUAL-90° // BINARY-244B`, displaying dual-beam causal waveforms, `114`-carrier HT-LTF waterfall, live 2D Fresnel topology, and segmented LED meters (`E_bg = 0.290 dB^2`, `0.9%` risk).
+- **Right — Long-Lie Fall Confirmation (`sample_20260909_200400.csv` Replay)**: Real human forward-fall capture showing an early walking burst rejected (`WALK FPs BLOCKED = 1`, `tail SNR = 18.6x`), followed by impact detection (`p = 94.7%`, `SNR = 27.0x`), 2.5 s immobility verification, and `FALL CONFIRMED · PEAK 96.1%` (`04 ALARM` stage lit while post-fall tail settles to `5.9%`).
 
 ---
 
-## Deep Learning Architecture
+## Hardware Topology
 
-The classification backbone combines spatial subcarrier feature extraction, temporal sequence dynamics, and multi-head self-attention:
+Deployed in **Option 1 + Option 3A (Wide-Baseline V-Topology)**: the lower-gain `2–3 dBi` short omni antenna transmits (`Tx`) to provide wider vertical beamwidth and omnidirectional room illumination, while the two matched `6 dBi` receivers (`Rx1`, `Rx2`) sit apart at roughly 90° angular diversity so moving bodies perturb at least one non-orthogonal Fresnel zone without dual-link SNR asymmetry.
 
-```text
-Input Tensor: Window of 100 samples × 20 PCA components (1.0 s @ 100 Hz)
-  │
-  ├──► 1D Convolution (64 filters, kernel=3)  + BatchNorm + ReLU + Dropout(0.2)
-  ├──► 1D Convolution (128 filters, kernel=3) + BatchNorm + ReLU + MaxPool1D(2)
-  │
-  ├──► Bidirectional LSTM (hidden=128, 2 layers, dropout=0.3)
-  │      Captures forward & backward temporal dynamics of posture transition
-  │
-  ├──► Multi-Head Self-Attention (4 heads, embed_dim=256)
-  │      Dynamically weights critical impact frames over static pre/post phases
-  │
-  └──► Fully Connected Classifier (Linear 64 -> Linear 2)
-         ├── Class 0: Fall (Alarm Triggered)
-         └── Class 1: Normal Daily Activity (Walking, Sitting, Standing, Resting)
-```
+| Node Role | COM Port | CH343 USB Serial | eFuse / Soft MAC | Antenna | Firmware Target |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Tx Beacon** | `COM5` | `5C38009384` | `e8:3d:c1:f2:59:74` (Soft `1A:00:00:00:00:01`) | Short omni (~2–3 dBi) | [`firmware/esp32s3_csi_tx_beacon`](firmware/esp32s3_csi_tx_beacon/main/app_main.c) |
+| **Rx1 Primary** | `COM3` | `5B5E003074` | `ac:a7:04:2c:2b:e8` | External 6 dBi omni | [`firmware/esp32s3_csi_rx_binary`](firmware/esp32s3_csi_rx_binary/main/app_main.c) |
+| **Rx2 Diversity** | `COM4` | `5B5E002124` | `ac:a7:04:2c:41:dc` | External 6 dBi omni | [`firmware/esp32s3_csi_rx_binary`](firmware/esp32s3_csi_rx_binary/main/app_main.c) |
 
-### Model Evaluation Results & Empirical Benchmarks
-
-The model was trained and evaluated under strict **recording-level zero-leakage conditions (`GroupShuffleSplit`)**, partitioning 37 independent recordings (889 segmented windows) so that overlapping windows from any recording never cross between splits.
-
-#### System Evolution: Concept Prototype vs. Live Working Demo
-
-| Dimension / Metric | Phase 1: Concept Prototype | Phase 2: Live Working Demo (Current) | Verification & Impact |
-|:---|:---:|:---:|:---|
-| **System Maturity** | Initial Proof-of-Concept (TRL 3) | **Verified Working Demo (TRL 4–5)** | Live hardware streaming + 60 FPS GUI + buzzer alert |
-| **Fall Dataset** | 100% Synthetic simulations | **Real Human Falls (5 sessions)** + Synthetic augmentation | Genuine physical Doppler transient (17x–109x contrast) |
-| **Daily Activities** | Real Walking / Sitting | Real Walking (10) + Sitting (10) + Real Falls (5) | Full multi-class activity coverage (37 sessions, 889 windows) |
-| **Signal Conditioning** | Raw with AGC gain-step jumps | **Causal DSP (SOS Bandpass + Hampel + Resampler)** | Stabilized baseline ($0.10 - 0.18\text{ dB}^2$), zero plateaus |
-| **Validation Loss / Acc** | 0.4228 / 74.24% | **0.1307 / 96.64%** | **69% loss reduction, +22.40% validation gain** |
-| **Test Accuracy** | 42.6% (Single-class test) | **81.05% (153 windows: 41 Fall / 112 Non-Fall)** | Zero-leakage `GroupShuffleSplit` across held-out recordings |
-| **Fall Sensitivity (Recall)**| N/A | **95.12% (39 of 41 fall windows detected)** | Critical safety metric for life-threatening falls |
-| **Non-Fall Specificity** | N/A | **75.89% (85 of 112 normal windows correct)** | True Negative Rate (Non-Fall Precision: 97.70%) |
-| **Fall ROC-AUC** | N/A | **0.9046** | High discriminative capacity ($> 0.90$) |
-| **Fall PR-AUC** | N/A | **0.7160** | Accurate rare-event detection on held-out test split |
-| **Live Interface** | Terminal output | **Interactive 60 FPS GUI + Real-Time Buzzer Alarm** | Ready for live stage & interactive judge demonstration |
-
-#### Detailed Test Set Metrics (Held-Out Split, N=153: 41 Fall / 112 Non-Fall)
-
-| Metric | Held-Out Test Set (N=153) | Validation Checkpoint (Epoch 14) | Notes & Formulas |
-|:---|:---:|:---:|:---|
-| **Overall Accuracy** | **81.05%** | **96.64%** | Generalisation across held-out test recordings |
-| **Fall Sensitivity (Recall)** | **95.12%** | — | **39 out of 41 fall windows successfully detected** ($TP=39, FN=2$) |
-| **Non-Fall Specificity** | **75.89%** | — | True Negative Rate: $TN / (TN + FP) = 85 / 112$ |
-| **Non-Fall Precision** | **97.70%** | — | High reliability: $TN / (TN + FN) = 85 / 87$ normal predictions are true |
-| **Fall Precision** | **59.09%** | — | Positive Predictive Value: $TP / (TP + FP) = 39 / 66$ |
-| **Weighted F1-Score** | **0.8207** | — | Harmonic balance across imbalanced test distribution |
-| **Fall-Class F1-Score** | **0.7290** | — | Harmonic mean of Fall Precision (59.09%) and Recall (95.12%) |
-| **ROC-AUC (Fall as Positive)**| **0.9046** | — | Excellent discriminative power ($> 0.90$) |
-| **PR-AUC (Fall as Positive)** | **0.7160** | — | Area under Precision-Recall curve for rare event |
-| **Validation Selection** | — | **Val Loss: 0.1307** | Optimal checkpoint selected by minimum validation loss (Epoch 14 of 29) |
-| **Inference Latency** | **< 3.2 ms** | **< 3.2 ms** | RTX 3050 Laptop GPU / CPU (real-time capable) |
-
-#### Live Hardware Verification & Empirical Operating Characteristics (TRL 4–5 Demo)
-
-During end-to-end live testing with physical ESP32-S3 hardware streaming at 60–65 Hz over USB UART (`COM3`), the unified dashboard exhibited distinct empirical behaviors that highlight the realities of commodity RF sensing:
-
-1. **Near-Zero False Negatives ($\approx 0\%$) / Flawless Fall Sensitivity from Settled State**:
-   - When transitioning from a quiet, standing, or settled state into a physical fall onto the safety cushion, the system catches the fall with **100% consistency** (e.g. `Confidence: 99.8%, Energy: 2.38 dB²`), triggering the buzzer and flashing emergency banner instantly.
-   - For safety-critical elderly care, preventing missed falls (Zero False Negatives) is paramount.
-2. **Elevated False Positives during Continuous Dynamic Walking**:
-   - In live continuous operation, prolonged active walking back and forth without pausing can occasionally cross the fall threshold (False Positive).
-   - **Root Cause**:
-     - *Dataset Scale & Diversity*: The training set contains 37 recording sessions (889 windows; 10 walking, 10 sitting, 5 real falls, 12 synthetic falls). In a confined indoor space, continuous vigorous walking generates continuous multi-subcarrier Doppler energy that occasionally overlaps with the fall decision boundary in PCA feature space.
-     - *Room Multipath Reverberation Accumulation*: Continuous walking creates ongoing reflective interference in a single-antenna pair setup without spatial diversity.
-3. **Live Demonstration Protocol (Recommended for Presentations)**:
-   - Allow the demonstrator to stand still or sit for 2–3 seconds until the indicator settles into the green `SITTING STILL / QUIET` state.
-   - Execute the forward fall onto the safety cushion. The model immediately detects the impact with $\ge 99\%$ confidence and sounds the buzzer.
-4. **Production Engineering Roadmap (Post-Demo)**:
-   - **Temporal State Machine with Immobility Criterion ("The Long Lie Filter")**: True falls are physiologically followed by *prolonged immobility on the floor* (Wild et al., 1981). Requiring 1.5–2.0 seconds of post-impact stillness ($E < 0.50\text{ dB}^2$) before locking the alarm suppresses walking false alarms completely, as a walking person continues moving.
-   - **Expanded Multi-Speed Gait Dataset**: Augmenting the corpus with varying walking speeds, pacing, and turning dynamics to broaden the daily activity manifold.
-
-#### Confusion Matrix & Discrimination Curves (Held-Out Test Set)
-
-<p align="center">
-  <img src="assets/training_curves.png" width="95%" alt="CSI Fall Detection Training and Validation Curves" />
-  <br />
-  <em>Training Dynamics: Cross-Entropy Loss (Left) and Accuracy (Right) across 29 epochs, highlighting the optimal checkpoint at Epoch 14 (Val Loss: 0.1307, Val Acc: 96.64%).</em>
-</p>
-
-<p align="center">
-  <img src="assets/confusion_matrix.png" width="48%" alt="Test Confusion Matrix" />
-  <img src="assets/roc_curve.png" width="48%" alt="ROC Curve with AUC = 0.9046" />
-  <br />
-  <em>Left: Confusion Matrix on 153 held-out test windows. Right: ROC Curve demonstrating 0.9046 Area Under the Curve for Fall detection.</em>
-</p>
-
-<p align="center">
-  <img src="assets/pr_curve.png" width="55%" alt="Precision-Recall Curve with AUC = 0.7160" />
-  <br />
-  <em>Precision-Recall Curve (Fall as Positive Class, PR-AUC = 0.7160) confirming high recall for fall events.</em>
-</p>
-
-### Raw CSI Data Visualization
-The spectrograms below demonstrate the distinct physical signatures of a Real Human Fall versus Normal Walking captured by our dual-ESP32 setup:
-
-<p align="center">
-  <img src="assets/csi_comparison.png" width="95%" alt="CSI Amplitude Variation: Real Fall vs Walking" />
-  <br />
-  <em>Real Human CSI Data: Left panel captures a genuine forward fall onto safety padding, showing pre-fall stillness, a sharp multi-subcarrier Doppler impact transient (~frame 250), and post-fall rest. Right panel displays periodic multipath oscillations during continuous normal walking.</em>
-</p>
+- Radio settings: `2.4 GHz` Wi-Fi Channel 6 (`2437 MHz`), `802.11n` HT40 (`114` occupied HT-LTF carriers), `100 Hz` ESP-NOW broadcast, `921,600` baud UART.
+- Port assignments are stored in [`config.yaml`](config.yaml) and [`config_dual.yaml`](config_dual.yaml) and can run either Dual-Link (`--dual` / `--port COM3 --port2 COM4`) or backward-compatible Single-Link (`--port COM3`).
 
 ---
 
-## Real-Time Runtime Engines
+## Benchmarks
 
-The project provides a unified flagship GUI application alongside specialized standalone engines:
+All production metrics in [`model/saved/evaluation/ablation_results.json`](model/saved/evaluation/ablation_results.json) are evaluated on **25 real human ESP32-S3 recordings** (`5` forward falls on safety mat, `10` walking, `10` sitting) yielding **`682` event-aligned windows** (`78` fall, `604` non-fall) under strict recording-level 5-fold `StratifiedGroupKFold` (`*synth*.csv` excluded; all scalers/PCA fit strictly inside each fold).
 
-### 1. Unified Real-Time Activity & Fall Dashboard (`scripts/realtime_unified_monitor.py` - ⭐ Flagship)
-The complete all-in-one real-time monitoring solution for live demonstrations. Combines motion energy classification (Walking vs. Sitting) with deep learning fall inference on sliding windows, featuring:
-- **Dynamic 3-State HUD Banner**: SITTING STILL (🧘 Green) $\leftrightarrow$ WALKING (🚶 Cyan) $\leftrightarrow$ **EMERGENCY: FALL DETECTED!** (🚨 Red Pulsing Alert).
-- **Dual Live Gauges**: Kinetic Motion Energy ($0 - 25\text{ dB}^2$) and AI Fall Probability ($0\% - 100\%$) with 80% critical threshold.
-- **60 FPS Filtered Waveform Canvas**: 10 active subcarrier streams with causal SOS bandpass filtering.
-- **Live Event Audit Log & Audible Buzzer**: Timestamped state transition history and emergency alert tones (`winsound.Beep`).
+| Model (5-Fold Real-Only CV) | Params | ROC-AUC | PR-AUC (Fall) | Fall F1 | Recall | Precision | Specificity |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `M0`: Legacy Raw PCA + BiLSTM | 968,706 | 0.8205 | 0.2813 | 0.4597 | 73.1% | 33.5% | 81.3% |
+| `M1`: Physics-Only Doppler | 11 | 0.9593 | 0.6295 | 0.7485 | 82.1% | 68.8% | 95.2% |
+| `M2`: ExtraTrees (34 Invariant Feats) | 300 trees | 0.9616 | 0.7176 | 0.6962 | 70.5% | 68.8% | 95.9% |
+| `M3`: Light 2D-CNN (STFT) | 30,007 | 0.9599 | 0.6157 | 0.7317 | 76.9% | 69.8% | 95.7% |
+| `M4`: Pruned BiLSTM + Attentive Pool | 58,611 | 0.9676 | 0.6535 | 0.8144 | 87.2% | 76.4% | 96.5% |
+| **`M5`: Hybrid Room-Inv Ensemble (Prod)** | **58,611** | **0.9748** | **0.7775** | **0.8121** | **85.9%** | **77.0%** | **96.7%** |
+
+<p align="center">
+  <img src="assets/ablation_comparison.png" width="49%" alt="5-Fold Real-Only Ablation Comparison" />
+  <img src="assets/cross_room_stress_test.png" width="49%" alt="Cross-Room Generalization Stress Test" />
+</p>
+
+- **Cross-Room Perturbation Stress Test**: Under subcarrier permutation + `0.25x` (`-12 dB`) gain scaling + `+10 dB` synthetic AGC glitches, Legacy Raw PCA drops from `0.8205` to `0.3701` ROC-AUC (`0.0860` PR-AUC), while Hybrid `M5` holds at **`0.9750` ROC-AUC** (`0.7763` PR-AUC).
+- **Event-Level Streaming Evaluation**: Strict per-fold out-of-fold streaming detects **`5/5` impact candidates**, **`4/5` confirmed falls**, and **`2/20` ADL false alarms** over `292.9 s` (`2` walking impacts suppressed by the 2.5 s stillness check). Deploying the unified production bundle [`model/saved/production_fall_model.pkl`](model/saved/production_fall_model.pkl) through [`scripts/verify_production_replay.py`](scripts/verify_production_replay.py) achieves **`5/5` falls detected** and **`0/20` ADL false alarms** in both the Original Room and Simulated New Room (`25.4 ms` total CPU time per window; `6.8 ms` inference vs `250 ms` 4 Hz budget).
+
+---
+
+## Verification Status
+
+| Check / Test | Outcome | Exact Scope & Notes |
+| :--- | :--- | :--- |
+| `pytest -v tests/test_production_pipeline.py` | **Passed (`13/13`, exit `0`)** | DSP parity, invariance, state machine, Telegram payload, `int8` negative `fft_gain`, 16-bit `pkt_id` wraparound, Dual-Link blind-spot & failover |
+| `python scripts/verify_production_replay.py` | **Passed (`179.8 s`, exit `0`)** | Original Room: `5/5` falls, `0/20` ADL FPs; Sim New Room (`0.25x` + permuted): `5/5` falls, `0/5` walking FPs |
+| Live 3-Board Calibration (`COM5`->`COM3`+`COM4`) | **Verified (`13 s`, calm room)** | `100.0 Hz` on both links, `0` glitches, `0` saturations, `DUAL-90°`, `last_id=34382`, `E_bg = 0.571 / 0.060 dB^2` |
+| Live Dual-Link Continuous Walk Test | **Verified (`19 s`, exit `0`)** | `RX1 96.0 Hz (1,757 pkts)` / `RX2 97.0 Hz (1,878 pkts)`, synced `last_id=47006`, `glitches=0`, peak `p_fall=0.4263`, **`0` False Alarms** |
+| Live Physical Fall on Mat & Telegram Live Push | **Not run live yet** | Deferred by operator during current session; fall logic verified on 5 real falls via streaming replay & Dual-Link unit tests, Telegram verified via unit tests |
+
+---
+
+## Quickstart
+
+### 1. Python Environment
 
 ```powershell
-# Live Hardware Execution (COM3 Receiver)
-python scripts/realtime_unified_monitor.py --port COM3
-
-# Replay Physical Fall or Walking Datasets for Demonstrations
-python scripts/realtime_unified_monitor.py --replay data/raw/fall_forward/sample_20260909_200400.csv
-python scripts/realtime_unified_monitor.py --replay data/raw/walking/sample_20260715_192540.csv
-```
-
-<p align="center">
-  <img src="assets/realtime_demo.png" width="90%" alt="Real-Time Human Activity Monitor Interface" />
-  <br />
-  <em>Real-time Activity & Fall Monitor Dashboard: Interactive 60 FPS interface displaying active motion classification, dual telemetry gauges, real-time filtered CSI subcarriers, and event audit log.</em>
-</p>
-
-### 2. Standalone Engines (Specialized / Headless)
-- **Live Human Activity Monitor GUI (`scripts/realtime_activity_demo.py`)**: Lightweight activity-only monitor.
-- **Headless Fall Detection CLI (`scripts/realtime_detect.py`)**: Low-overhead terminal runtime for headless or embedded edge devices.
-
-```powershell
-python scripts/realtime_detect.py --port COM3 --threshold 0.80
-```
-
-Terminal output:
-```text
-[20:45:12] Status: NORMAL   | Fall: [==------------------] 14.2% | Daily: 85.8% | 65 pkt/s
-[20:45:14] Status: CHECKING | Fall: [==============------] 72.0% | Daily: 28.0% | 65 pkt/s
-[20:45:15] Status: FALL!    | Fall: [====================] 94.6% | Daily:  5.4% | 65 pkt/s >> ALARM
-```
-
----
-
-## Repository Structure
-
-```text
-ESP-CSI/
-├── assets/                      # Curated visual figures for documentation & presentation
-│   ├── hardware_setup.jpg       # Dual ESP32-S3 boards with 6 dBi antennas
-│   ├── realtime_demo.png        # Real-time Activity Monitor GUI screenshot
-│   ├── confusion_matrix.png     # Model evaluation confusion matrix
-│   ├── roc_curve.png            # ROC evaluation curve
-│   ├── pr_curve.png             # Precision-Recall curve
-│   └── walking_vs_sitting.png   # Spectral activity comparison
-├── docs/
-│   └── SG_PROJECT_DAY_KNOWLEDGE_BASE.md # Comprehensive engineering & presentation guide
-├── esp-csi/                     # Espressif ESP-CSI submodule
-│   └── examples/get-started/    # csi_send (Tx) and csi_recv (Rx) firmware
-├── data/
-│   ├── raw/                     # Raw CSI recordings (.csv) by activity category
-│   │   ├── walking/             # Active walking datasets
-│   │   ├── sitting_down/        # Stationary resting datasets
-│   │   ├── standing_up/         # Sit-to-stand transition datasets
-│   │   ├── empty_room/          # Background environment baseline
-│   │   └── fall_*/              # Synthetic fall datasets (sample_synth_*; real falls planned)
-│   └── processed/               # Preprocessed tensors (X.npy, y.npy, groups.npy, pipeline_state.pkl)
-├── scripts/
-│   ├── csi_dsp.py               # Shared Causal DSP engine (Hampel, SOS Bandpass, Resampler)
-│   ├── parse_csi.py             # High-throughput serial parser & packet reader
-│   ├── collect_csi.py           # Automated CSI data recording CLI with quality audit
-│   ├── preprocess.py            # End-to-end signal preprocessing & sliding window pipeline
-│   ├── visualize_csi.py         # 60 FPS real-time oscilloscope & spectral snapshot tool
-│   ├── realtime_activity_demo.py # Live Walking vs Sitting classification monitor
-│   ├── realtime_detect.py       # Live Fall Detection runtime engine with buzzer alarm
-│   └── realtime_unified_monitor.py # Unified All-in-One Dashboard (Walking, Sitting, Fall + Buzzer)
-├── model/
-│   ├── cnn_lstm.py              # CNN-BiLSTM + Multi-Head Self-Attention model definition
-│   ├── dataset.py               # Leakage-free PyTorch Dataset with GroupShuffleSplit
-│   ├── train.py                 # GPU-accelerated training pipeline (CUDA 11.8)
-│   ├── evaluate.py              # Fall-centric evaluation suite
-│   └── saved/                   # Saved model checkpoints & training history
-├── config.yaml                  # Unified hardware, DSP, and model parameters
-├── requirements.txt             # Python environment dependencies
-└── README.md                    # Project documentation
-```
-
----
-
-## Quickstart Guide
-
-### 1. Environment Setup
-
-```powershell
-# Clone the repository
 git clone https://github.com/Ken35943/SG_106B07.git
 cd SG_106B07
-
-# Create and activate virtual environment
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-
-# Install dependencies (Python 3.11 recommended)
 pip install -r requirements.txt
 ```
 
-### 2. Firmware Installation
+### 2. Firmware & Live Hardware Verification
 
-Flash the precompiled binaries to both ESP32-S3 boards using `esptool`:
+Flash [`esp32s3_csi_tx_beacon`](firmware/esp32s3_csi_tx_beacon/main/app_main.c) (`COM5`) and [`esp32s3_csi_rx_binary`](firmware/esp32s3_csi_rx_binary/main/app_main.c) (`COM3`, `COM4`) using the full ESP-IDF v5.4 build instructions in [firmware/README.md](firmware/README.md), then verify raw 244-byte streams:
 
 ```powershell
-# Flash Receiver (COM3)
-python -m esptool --chip esp32s3 -p COM3 write_flash 0x0 esp-csi/examples/get-started/csi_recv/build/bootloader/bootloader.bin 0x8000 esp-csi/examples/get-started/csi_recv/build/partition_table/partition-table.bin 0x10000 esp-csi/examples/get-started/csi_recv/build/csi_recv.bin
-
-# Flash Transmitter (COM5)
-python -m esptool --chip esp32s3 -p COM5 write_flash 0x0 esp-csi/examples/get-started/csi_send/build/bootloader/bootloader.bin 0x8000 esp-csi/examples/get-started/csi_send/build/partition_table/partition-table.bin 0x10000 esp-csi/examples/get-started/csi_send/build/csi_send.bin
+python scripts/parse_csi.py --port COM3 --baud 921600 --protocol auto --max-packets 20
+python scripts/parse_csi.py --port COM4 --baud 921600 --protocol auto --max-packets 20
 ```
 
-### 3. Verification & Live Oscilloscope
+### 3. Run Real-Time Fall Detection
 
-Verify live CSI frame reception across all 114 active subcarriers:
-
-```powershell
-python scripts/visualize_csi.py --port COM3
-```
-
-### 4. Data Collection & Training Workflow
+Allow `~10 s` of calm room baseline immediately after opening `COM3`/`COM4` (port open triggers a hardware DTR/RTS reset and 100-packet gain lock):
 
 ```powershell
-# 1. Collect calibrated activity recordings
-python scripts/collect_csi.py --activity walking --duration 15 --port COM3
-python scripts/collect_csi.py --activity sitting_down --duration 10 --port COM3
-python scripts/collect_csi.py --activity fall_forward --duration 10 --port COM3
+# Recommended: Dual-Link 90-degree 60 FPS GUI (COM3 + COM4 from config_dual.yaml)
+python scripts/realtime_unified_monitor.py --dual
 
-# 2. Run signal preprocessing pipeline
-python scripts/preprocess.py
+# Headless 24/7 Dual-Link terminal detector
+python scripts/realtime_detect.py --dual
 
-# 3. Train neural network on GPU
-python model/train.py --epochs 30 --batch-size 32
-
-# 4. Generate evaluation metrics & plots
-python model/evaluate.py
-```
-
-### 5. Unified Live Activity & Fall Detection Demo
-
-Launch the all-in-one 60 FPS interactive dashboard (detects **Walking 🚶**, **Sitting Still 🧘**, and **Falls 🚨** with real-time audio buzzer alarm):
-
-```powershell
-# Live Hardware Stream (Receiver on COM3)
+# Backward-compatible Single-Link modes
 python scripts/realtime_unified_monitor.py --port COM3
+python scripts/realtime_detect.py --port COM3
 
-# Replay Mode (Demonstrate on recorded human activities)
-python scripts/realtime_unified_monitor.py --replay data/raw/walking/sample_20260715_192540.csv
-python scripts/realtime_unified_monitor.py --replay data/raw/fall_forward/sample_20260909_200400.csv
+# Offline GUI replay on recorded human fall
+python scripts/realtime_unified_monitor.py --replay data/raw/fall_forward/sample_20260909_200400.csv --skip-cal
 ```
 
----
+### 4. Telegram Caregiver Alerts & Automated Test Suite
 
-## Troubleshooting & Engineering Notes
-
-| Symptom | Root Cause | Resolution |
-|:---|:---|:---|
-| **Stale Serial Backlog / Packet Lag** | Structural oversubscription: 921,600 baud carries ~92 kB/s while Tx broadcasts at 100 Hz (~150 kB/s). | Handled automatically by decoupled ingestion threads and high-watermark serial buffer purging (64 kB threshold). |
-| **Periodic Common-Mode Gain Spikes (≈ ±6 dB typical; up to +10–20 dB worst case)** | ESP32 internal PHY AGC switches gain steps (24 $\leftrightarrow$ 26) with 1-packet compensation lag. | Suppressed via `AGCFaultGuard` and `StreamingHampel` prior to the IIR bandpass filter. |
-| **Halved Frame Rate (30 Hz instead of 65 Hz)** | Aggressive serial buffer flushing (`in_waiting > 4096`) discarding valid packet frames. | Purge threshold raised to 64 kB (`scripts/realtime_activity_demo.py`), preserving contiguous packets. |
-| **All Predictions Report NORMAL** | `realtime_detect.py` is a binary fall classifier; walking is defined as Daily Activity (Normal). | Normal behavior. To observe live motion sensitivity, run `scripts/realtime_activity_demo.py` or simulate falls with `--threshold 0.50`. |
-| **False Positive Alarm during Continuous Walking in Live Demo** | Multipath accumulation from continuous pacing + small training dataset (10 walking recordings) briefly intersects fall decision boundary. | **Demonstration Protocol**: Stand/sit still for 2–3 seconds to let baseline settle (green status), then execute fall (100% detection rate). **Future Fix**: Implement 2.0s post-fall immobility verification. |
-
----
-
-## Phase 3: Production Home-Deployment Upgrade (Room-Invariant + 24/7 Caregiver Alerts)
-
-To enable reliable 24/7 home deployment across different rooms **without requiring new hardware or additional recordings**, the system has been upgraded end-to-end across firmware, DSP, modeling, and alerting:
-
-### Key Engineering Upgrades
-1. **Exact Train–Inference DSP Parity & Bug Fixes**:
-   - Unified canonical [`AGCFaultGuard`](scripts/csi_dsp.py) (with packet-0 startup glitch recovery) and [`StreamingHampel`](scripts/csi_dsp.py) across offline training and all live runtimes; eliminated double class-weighting (`WeightedRandomSampler` + weighted `CrossEntropyLoss`) and circular `torch.roll` seam impulses.
-   - Fixed hardware `local_timestamp` clock reconstruction, CSV replay pacing, 114-subcarrier energy computation in `scripts/realtime_unified_monitor.py`, and resampler row-drop bug in `scripts/realtime_detect.py`.
-2. **Event-Aligned Real-Only Pipeline + Room-Invariant Doppler/STFT Engine (`scripts/room_invariant_features.py`)**:
-   - Excludes unrealistic toy synthetic sine-wave files from training/evaluation and replaces clip-level labels with programmatic **Event-Aligned Labeling** on the 25 real human recordings (5 real falls, 10 sitting, 10 walking).
-   - Every feature and 3-channel STFT spectrogram (`Common-Mode LoS + Top-1 Frequency-Selective SVD + Subcarrier-Mean PSD`) is mathematically **exact gain-invariant** (`0.25x`–`4.0x` Δ = `0.0`) and **exact subcarrier-permutation-invariant** (Δ = `0.0`).
-3. **Real-Only 5-Fold `StratifiedGroupKFold` Ablation & Cross-Room Stress Test (`model/ablation_benchmark.py`)**:
-   - Zero preprocessing leakage (all scalers/normalizers/PCA fit strictly inside each fold).
-
-| Model (Real-Only 5-Fold CV, 25 Real Recordings) | Params | ROC-AUC | PR-AUC (Fall) | Fall F1 | Recall | Precision | Specificity |
-|:---|---:|---:|---:|---:|---:|---:|---:|
-| M0: Legacy Raw PCA + BiLSTM (968k, clip-labeled) | 968,706 | 0.8205 | 0.2813 | 0.4597 | 73.1% | 33.5% | 81.3% |
-| M1: Physics-Only Doppler Baseline | 11 | 0.9593 | 0.6295 | 0.7485 | 82.1% | 68.8% | 95.2% |
-| M2: ExtraTrees (34 Room-Invariant Feats) | 300 trees | 0.9616 | 0.7176 | 0.6962 | 70.5% | 68.8% | 95.9% |
-| M3: Lightweight 2D-CNN (STFT Spectrogram) | 30,007 | 0.9599 | 0.6157 | 0.7317 | 76.9% | 69.8% | 95.7% |
-| M4: Pruned BiLSTM + Attentive Statistics Pooling | 58,611 | 0.9676 | 0.6535 | **0.8144** | **87.2%** | 76.4% | 96.5% |
-| **M5: Hybrid Room-Invariant Ensemble (Production)** | **58,611** | **0.9748** | **0.7775** | **0.8121** | **85.9%** | **77.0%** | **96.7%** |
-
-   - **Cross-Room Stress Test (Subcarrier Permuted + 0.25× Gain + +10 dB AGC Glitches)**: Legacy Raw PCA collapses from ROC-AUC `0.8205 → 0.3701` (`PR-AUC 0.0860`), while the **Room-Invariant Hybrid holds at ROC-AUC `0.9750` (`PR-AUC 0.7763`, zero degradation)**.
-   - **End-to-End Streaming Replay Audit (`scripts/verify_production_replay.py`)**: On packet-by-packet streaming replay with the saved production bundle (`model/saved/production_fall_model.pkl`), achieves **5/5 real falls detected** and **0/20 ADL false alarms** on both the Original Room and Simulated New Room (`0.25×` gain + permuted 114 subcarriers, bit-identical outputs), at **25.4 ms total CPU time per window** (`6.8 ms` model inference vs `250 ms` budget @ 4 Hz stride).
-
-<p align="center">
-  <img src="assets/ablation_comparison.png" width="49%" alt="Real-Only 5-Fold Ablation Comparison" />
-  <img src="assets/cross_room_stress_test.png" width="49%" alt="Cross-Room Perturbation Stress Test" />
-</p>
-
-4. **24/7 Home Runtime (`scripts/fall_state_machine.py` + `scripts/notifier.py`)**:
-   - **10 s Startup Empty-Room Calibration** + continuous 24/7 adaptive noise floor + **3-Stage Long-Lie State Machine** (`IDLE/ACTIVE` → `IMPACT_VERIFYING 2.5s` suppressing continuous walking FPs → `FALL_CONFIRMED` → `FALL_ESCALATED 15s`).
-   - **Telegram Bot Notifier** with interactive inline buttons (`✅ Acknowledge` / `❌ False Alarm`) + Local Buzzer offline fallback + USB-UART auto-reconnect.
-5. **Binary 244-Byte ESP32-S3 Firmware (`firmware/esp32s3_csi_rx_binary`, `firmware/esp32s3_csi_tx_beacon`)**:
-   - 7.4× smaller wire frame (`244 B` vs `1,800 B` ASCII) with CRC-16/CCITT-FALSE, hardware `agc_gain`/`fft_gain` telemetry, and optional auto-lock Manual RX Gain — unlocking >350 Hz at 921,600 baud. `scripts/parse_csi.py` auto-detects both Binary and Legacy ASCII transparently.
-
-### Production Quickstart Commands
 ```powershell
-# 1. Re-run Real-Only 5-Fold Ablation & build model/saved/production_fall_model.pkl
-python model/ablation_benchmark.py
-
-# 2. Configure Telegram Bot alerts (optional — buzzer always works offline)
-set TELEGRAM_BOT_TOKEN=<your_bot_token>
+# Optional Telegram Bot notifications (local buzzer works offline without these)
+$env:TELEGRAM_BOT_TOKEN = "<botfather-token>"
 python scripts/test_telegram.py --discover-chat-id
-set TELEGRAM_CHAT_ID=<your_chat_id>
+$env:TELEGRAM_CHAT_ID = "<chat-id>"
 python scripts/test_telegram.py --send-test
 
-# 3. Launch Production 60 FPS Dashboard (with 10s Room Calibration + State Machine + Telegram)
-python scripts/realtime_unified_monitor.py --port COM3
-
-# 4. Run Automated Tests & 25-Recording Streaming Replay Audit
+# Re-run unit tests, 25-file replay audit, or full 5-fold benchmark
 pytest -v tests/test_production_pipeline.py
 python scripts/verify_production_replay.py
+python model/ablation_benchmark.py
 ```
 
 ---
 
-## Documentation & Project Information
+## Repository Layout
 
-- **Complete Knowledge Base & Presentation Guide**: See [docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md](docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md) for an exhaustive technical report covering RF physics, mathematical derivations, real-world engineering hurdles, and defense presentation scripts.
-- **Firmware Build & Flash Guide**: See [firmware/README.md](firmware/README.md) for ESP-IDF v5.4 binary CSI firmware instructions.
-- **Academic Context**: Saint Gabriel's College — **SG Project Day 2026** (Project SG_106B07).
-- **Core Frameworks**: [Espressif ESP-CSI](https://github.com/espressif/esp-csi), [PyTorch](https://pytorch.org/), [PyQtGraph](https://www.pyqtgraph.org/).
+```text
+SG_106B07/
+├── assets/                                  # Verified benchmark plots, hardware photo, SVG diagrams & GUI captures
+├── config.yaml                              # Hardware ports, DSP parameters, calibration, FSM & notifier config
+├── config_dual.yaml                         # Dual-Link receiver port mapping (COM3, COM4) and runtime defaults
+├── data/
+│   ├── raw/                                 # Real ESP32-S3 CSI recordings (fall_forward/, walking/, sitting_down/, ...)
+│   └── processed/                           # Preprocessed dataset tensors and pipeline state
+├── docs/
+│   └── SG_PROJECT_DAY_KNOWLEDGE_BASE.md     # Full technical engineering report and RF background notes
+├── firmware/
+│   ├── esp32s3_csi_tx_beacon/               # 100 Hz HT40 ESP-NOW beacon (Tx on COM5, Sync Magic 0x53474353)
+│   ├── esp32s3_csi_rx_binary/               # 244 B CRC-16 CSI receiver (Rx1/Rx2 on COM3/COM4, Manual Scale)
+│   └── README.md                            # Binary wire spec, auto-scale fix & ESP-IDF v5.4 build/flash guide
+├── model/
+│   ├── room_invariant_models.py             # Hybrid ExtraTrees + Pruned BiLSTM bundle & inference API
+│   ├── ablation_benchmark.py                # Real-only 5-fold StratifiedGroupKFold benchmark & bundle trainer
+│   └── saved/
+│       ├── production_fall_model.pkl        # Deployed 58.6k-param hybrid ensemble + scalers + metadata
+│       └── evaluation/                      # Ablation metrics, replay audit JSON & evaluation curves
+├── scripts/
+│   ├── parse_csi.py                         # Auto-detect Binary 244B / Legacy ASCII serial reader + CRC-16
+│   ├── csi_dsp.py                           # Canonical AGCFaultGuard, 100 Hz Resampler, Hampel, 0.5-35 Hz SOS
+│   ├── room_invariant_features.py           # 34 Doppler/SVD features + 3x23x16 gain/perm-invariant STFT
+│   ├── fall_state_machine.py                # 10s room calibration + 3-stage Long-Lie state machine
+│   ├── dual_link.py                         # Dual-port LinkWorker, pkt_id unwrap, OR+maxSNR fusion & failover
+│   ├── notifier.py                          # Async Telegram Bot alerts (Acknowledge / False Alarm) & buzzer
+│   ├── realtime_unified_monitor.py          # 60 FPS RF-instrument GUI (Single & Dual-Link + Waterfall)
+│   ├── ui_instruments.py                    # Machined LED meters, 2D Fresnel RF map & FSM sequencer widgets
+│   ├── realtime_detect.py                   # Low-overhead 24/7 headless CLI detector (Single & Dual-Link)
+│   └── verify_production_replay.py          # Packet-by-packet streaming replay verification script
+├── tests/
+│   └── test_production_pipeline.py          # 13 unit and integration tests for DSP, protocol & Dual-Link FSM
+├── requirements.txt                         # Python 3.11 runtime dependencies
+└── README.md
+```
+
+---
+
+## Technical Appendix
+
+<details>
+<summary><strong>Signal Physics & Event-Aligned Real-Fall Dataset</strong></summary>
+
+The plots below illustrate real human fall captures vs. normal walking (`114` HT-LTF subcarriers) and the energy-thresholded event alignment used to isolate actual fall transients inside each recording rather than labeling an entire 12 s clip as positive.
+
+<p align="center">
+  <img src="assets/csi_comparison.png" width="95%" alt="CSI Amplitude Perturbation Signatures: Real Fall vs Walking" />
+</p>
+<p align="center">
+  <img src="assets/real_falls_event_alignment.png" width="95%" alt="Event-Aligned Labeling on 5 Real ESP32-S3 Human Falls" />
+</p>
+
+</details>
+
+<details>
+<summary><strong>244-Byte Compact Binary Frame Layout (14 B Header + 228 B IQ + 2 B CRC-16)</strong></summary>
+
+Defined identically in [`firmware/esp32s3_csi_rx_binary/main/app_main.c`](firmware/esp32s3_csi_rx_binary/main/app_main.c) and `BIN_HEADER_FMT = "<2sBHIbBBbB"` in [`scripts/parse_csi.py`](scripts/parse_csi.py):
+
+| Offset | Size | Type | Field | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `0` | `2 B` | `uint8[2]` | `magic` | Sync bytes `0xAA, 0x55` |
+| `2` | `1 B` | `uint8` | `flags` | Bit `0`: HT40 HT-LTF 114-carrier; Bit `1`: Manual Gain Locked; Bit `2`: Gain Telemetry Valid |
+| `3` | `2 B` | `uint16` | `pkt_id` | Synchronized 16-bit sequence from Tx payload magic `0x53474353` (fallback `rx_seq`) |
+| `5` | `4 B` | `uint32` | `timestamp_us` | Hardware `rx_ctrl.timestamp` in microseconds |
+| `9` | `1 B` | `int8` | `rssi` | Received signal strength (dBm) |
+| `10` | `1 B` | `uint8` | `channel` | Primary Wi-Fi channel (`6`) |
+| `11` | `1 B` | `uint8` | `agc_gain` | PHY AGC gain index (`rx_ctrl[23]`) |
+| `12` | `1 B` | `int8` | `fft_gain` | Signed PHY FFT gain index (`rx_ctrl[22]`) |
+| `13` | `1 B` | `uint8` | `n_subcarriers` | `114` occupied HT-LTF carriers (`k` in `[-58, -2] U [2, 58]`) |
+| `14` | `228 B` | `int8[228]` | `iq` | `[Q0, I0, Q1, I1, ..., Q113, I113]` |
+| `242` | `2 B` | `uint16` | `crc16` | `CRC-16/CCITT-FALSE` (`poly=0x1021`, `init=0xFFFF`) over bytes `[2..241]` |
+
+</details>
+
+<details>
+<summary><strong>Measured Hardware Setup & Engineering Fixes</strong></summary>
+
+<p align="center">
+  <img src="assets/hardware_setup.jpg" width="60%" alt="ESP32-S3 Hardware Assembly" />
+</p>
+
+- **Eliminating `+/-6 dB` Hardware Auto-Scale Oscillation**: Even after locking analog `agc_gain` via `phy_force_rx_gain`, ESP32-S3 PHY hardware leaves IQ bit-shift auto-scaling (`manu_scale=false`) active, toggling `fft_gain` packet-by-packet (`41.7 <-> 20.5`). Enabling `CONFIG_CSI_MANUAL_SCALE=y` with `CONFIG_CSI_MANUAL_SHIFT=2` eliminated every `+/-6.02 dB` glitch (`0` glitches, `0` `int8` saturations; `SHIFT=4` clipped at `max_abs_iq = 128`).
+- **Dual-Link Synchronization Without False Failover**: Draining `Rx1` completely before `Rx2` starves the partner queue chronologically and triggers false `FAILOVER` transitions. [`DualLinkProductionDetector.drain_step_workers`](scripts/dual_link.py) merges packets from both background `LinkWorker` threads sorted by `rx_monotonic` timestamp and unwraps 16-bit `pkt_id` cleanly across `65535 -> 0`.
+- **ESP-IDF v5.4 Windows Build Note**: If an Expressif install relocates (`pyvenv.cfg` pointing to an absent drive path), pass a temporary local Python shim venv pointing to `idf5.4_py3.11_env\Lib\site-packages` rather than modifying the system SDK folder.
+
+</details>
+
+---
+
+## Documentation
+
+- **Firmware Build, Wiring & Auto-Scale Reference**: [firmware/README.md](firmware/README.md)
+- **Full Technical Report & Physics Derivations**: [docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md](docs/SG_PROJECT_DAY_KNOWLEDGE_BASE.md)
+- **Academic Project**: Saint Gabriel's College — SG Project Day 2026 (`SG_106B07`)

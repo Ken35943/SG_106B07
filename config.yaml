@@ -8,11 +8,12 @@
 # ── Hardware ─────────────────────────────────────────────────────────────────
 hardware:
   sender:
-    port: "COM5"                  # ESP32-S3 with 6 dBi external antenna
-    description: "CSI sender (6 dBi external antenna)"
+    port: "COM5"                  # ESP32-S3 with short external antenna (~2-3 dBi), CH343 5C38009384, MAC e8:3d:c1:f2:59:74 (soft MAC 1A:00:00:00:00:01)
+    description: "CSI sender (short ~2-3 dBi antenna)"
   receiver:
-    port: "COM3"                  # ESP32-S3 with 6 dBi external antenna
-    description: "CSI receiver (6 dBi external antenna)"
+    port: "COM3"                  # ESP32-S3 with 6 dBi external antenna (Rx1), CH343 5B5E003074, MAC ac:a7:04:2c:2b:e8
+    port2: "COM4"                 # ESP32-S3 with 6 dBi external antenna (Rx2), CH343 5B5E002124, MAC ac:a7:04:2c:41:dc
+    description: "CSI receivers (6 dBi external antennas)"
   baud_rate: 921600
 
 # ── WiFi ─────────────────────────────────────────────────────────────────────

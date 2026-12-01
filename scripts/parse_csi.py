@@ -45,7 +45,7 @@ _FIELD_NAMES = [
 
 # ── Binary Protocol Constants (matches firmware/esp32s3_csi_rx_binary) ───────
 BIN_MAGIC = b"\xaa\x55"
-BIN_HEADER_FMT = "<2sBHIbBBBB"   # magic(2), flags(1), pkt_id(2), ts_us(4), rssi(1), ch(1), agc(1), fft(1), n_sub(1)
+BIN_HEADER_FMT = "<2sBHIbBBbB"   # magic(2), flags(1), pkt_id(2), ts_us(4), rssi(1), ch(1), agc(1), fft(1, signed), n_sub(1)
 BIN_HEADER_SIZE = struct.calcsize(BIN_HEADER_FMT)  # 14 bytes
 BIN_CRC_SIZE = 2
 BIN_FLAG_HT40_HTLTF = 1 << 0
@@ -92,7 +92,7 @@ def encode_csi_binary_frame(
         int(np.clip(rssi, -128, 127)),
         channel & 0xFF,
         agc_gain & 0xFF,
-        fft_gain & 0xFF,
+        int(np.clip(fft_gain, -128, 127)),
         n_sub & 0xFF,
     )
     payload = iq_arr.tobytes()
@@ -416,6 +416,7 @@ def _main() -> None:
             print(
                 f"[{mode}] ID={pkt.get('id', -1):>5}  RSSI={pkt['rssi']:>4}  "
                 f"ch={pkt.get('channel', -1):>2}  agc={pkt.get('agc_gain')}  "
+                f"fft={pkt.get('fft_gain')}  lock={pkt.get('gain_locked')}  "
                 f"subcarriers={len(amp)}  amp_mean={amp.mean():.1f}"
             )
 

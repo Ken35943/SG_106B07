@@ -78,11 +78,12 @@ class SingleLinkRecorder(threading.Thread):
         self.running = True
         self.error = None
         self.packet_ids = set()
+        self.is_binary_seen = False
 
     def run(self):
         logger.info("[%s] Connecting to %s...", self.name, self.port)
         try:
-            with CSIDataReader(port=self.port, baud_rate=self.baud, timeout=1.0) as reader:
+            with CSIDataReader(port=self.port, baud_rate=self.baud, protocol="auto", timeout=1.0) as reader:
                 if reader._serial:
                     reader._serial.reset_input_buffer()
 
@@ -91,7 +92,10 @@ class SingleLinkRecorder(threading.Thread):
                     if pkt is None:
                         continue
 
-                    amp, phase = extract_amplitude_phase(pkt.get("raw_data", []))
+                    is_bin = bool(pkt.get("is_binary", False))
+                    if is_bin:
+                        self.is_binary_seen = True
+                    amp, phase = extract_amplitude_phase(pkt.get("raw_data", []), is_binary=is_bin)
                     pkt_id = int(pkt.get("id", -1))
                     ts = pkt.get("local_timestamp", 0)
                     rssi = pkt.get("rssi", 0)
@@ -208,7 +212,7 @@ def record_dual_session(
 
 def main():
     parser = argparse.ArgumentParser(description="Dual-Receiver CSI Data Collection")
-    parser.add_argument("--ports", type=str, default="COM3,COM11", help="Comma-separated COM ports (e.g. COM3,COM11)")
+    parser.add_argument("--ports", type=str, default="COM3,COM4", help="Comma-separated COM ports (e.g. COM3,COM4)")
     parser.add_argument("--activity", type=str, default="walking", choices=_ALL_ACTIVITIES, help="Activity to collect")
     parser.add_argument("--duration", type=float, default=10.0, help="Seconds to record")
     parser.add_argument("--prep", type=int, default=5, help="Preparation countdown in seconds")

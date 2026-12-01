@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 560" width="1280" height="560">
+  <defs>
+    <clipPath id="archClip">
+      <rect x="0" y="0" width="1280" height="560" rx="12" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#archClip)">
+    <rect x="0" y="0" width="1280" height="560" fill="#090D14" />
+
+    <!-- Header -->
+    <text x="32" y="34" fill="#F1F5F9" font-family="Consolas, monospace" font-size="12.5" font-weight="700">SYSTEM ARCHITECTURE · DUAL-LINK V-TOPOLOGY</text>
+    <text x="1248" y="34" fill="#64748B" font-family="Consolas, monospace" font-size="11" text-anchor="end">OPTION 1 + 3A · 3x ESP32-S3 · 244 B @ 921,600 BAUD</text>
+    <line x1="32" y1="46" x2="1248" y2="46" stroke="#1E293B" stroke-width="1" />
+
+    <!-- Upper Tier: Physical RF Array -->
+    <rect x="32" y="60" width="1216" height="218" rx="9" fill="#0C121D" stroke="#1E293B" stroke-width="1.2" />
+    <text x="50" y="83" fill="#64748B" font-family="Consolas, monospace" font-size="10.5" font-weight="700">PHYSICAL RF ARRAY (2.4 GHZ 802.11N HT40 · CH 6 · 100 HZ BROADCAST)</text>
+
+    <!-- Tx Node -->
+    <rect x="52" y="106" width="318" height="140" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.55" stroke-width="1.4" />
+    <rect x="52" y="106" width="5" height="140" rx="2" fill="#38BDF8" />
+    <text x="72" y="130" fill="#38BDF8" font-family="Consolas, monospace" font-size="11" font-weight="700">TX BEACON · COM5</text>
+    <text x="72" y="154" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">ESP32-S3 · 2-3 dBi Short Omni</text>
+    <text x="72" y="178" fill="#94A3B8" font-family="Consolas, monospace" font-size="11">Soft MAC : 1A:00:00:00:00:01</text>
+    <text x="72" y="199" fill="#94A3B8" font-family="Consolas, monospace" font-size="11">eFuse MAC: e8:3d:c1:f2:59:74</text>
+    <text x="72" y="220" fill="#64748B" font-family="Consolas, monospace" font-size="10.5">100 Hz ESP-NOW · Magic 0x53474353</text>
+
+    <!-- RF Propagation Zone -->
+    <g opacity="0.35">
+      <path d="M 396 130 A 90 90 0 0 1 396 222" fill="none" stroke="#38BDF8" stroke-width="1.4" />
+      <path d="M 426 108 A 130 130 0 0 1 426 244" fill="none" stroke="#38BDF8" stroke-width="1.2" />
+      <path d="M 456 90 A 170 170 0 0 1 456 262" fill="none" stroke="#22D3EE" stroke-width="1.0" />
+    </g>
+
+    <!-- LoS Dashed Links forming Wide V -->
+    <line x1="370" y1="160" x2="776" y2="128" stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="6,5" />
+    <polygon points="782,127 772,123 773,132" fill="#38BDF8" />
+    <rect x="498" y="112" width="154" height="22" rx="4" fill="#091322" stroke="#1E3A5F" stroke-width="1" />
+    <text x="575" y="127" fill="#7DD3FC" font-family="Consolas, monospace" font-size="10" font-weight="700" text-anchor="middle">LINK 1 · LoS A (~3.5m)</text>
+
+    <line x1="370" y1="192" x2="776" y2="224" stroke="#34D399" stroke-width="1.8" stroke-dasharray="6,5" />
+    <polygon points="782,225 773,219 772,228" fill="#34D399" />
+    <rect x="498" y="216" width="154" height="22" rx="4" fill="#071915" stroke="#14532D" stroke-width="1" />
+    <text x="575" y="231" fill="#6EE7B7" font-family="Consolas, monospace" font-size="10" font-weight="700" text-anchor="middle">LINK 2 · LoS B (~3.5m)</text>
+
+    <!-- Sensing Zone Badge -->
+    <rect x="480" y="162" width="190" height="30" rx="15" fill="#111827" stroke="#334155" stroke-width="1" />
+    <text x="575" y="181" fill="#E2E8F0" font-family="Consolas, monospace" font-size="10.5" font-weight="700" text-anchor="middle">SENSING ZONE (90° DIV.)</text>
+
+    <!-- Rx1 Node -->
+    <rect x="786" y="94" width="442" height="72" rx="8" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.2" />
+    <rect x="786" y="94" width="5" height="72" rx="2" fill="#38BDF8" />
+    <text x="806" y="116" fill="#38BDF8" font-family="Consolas, monospace" font-size="11" font-weight="700">RX1 · COM3 | 6 dBi | MAC ac:a7:04:2c:2b:e8</text>
+    <text x="806" y="138" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">esp32s3_csi_rx_binary · MANUAL_SCALE SHIFT=2</text>
+    <text x="806" y="156" fill="#64748B" font-family="Consolas, monospace" font-size="10.5">244 B UART Frame · 114 HT-LTF · CRC-16 · AGC Lock</text>
+
+    <!-- Rx2 Node -->
+    <rect x="786" y="182" width="442" height="72" rx="8" fill="#0F172A" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.2" />
+    <rect x="786" y="182" width="5" height="72" rx="2" fill="#34D399" />
+    <text x="806" y="204" fill="#34D399" font-family="Consolas, monospace" font-size="11" font-weight="700">RX2 · COM4 | 6 dBi | MAC ac:a7:04:2c:41:dc</text>
+    <text x="806" y="226" fill="#E2E8F0" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">esp32s3_csi_rx_binary · MANUAL_SCALE SHIFT=2</text>
+    <text x="806" y="244" fill="#64748B" font-family="Consolas, monospace" font-size="10.5">244 B UART Frame · 114 HT-LTF · CRC-16 · AGC Lock</text>
+
+    <!-- Connector from RF Array to Pipeline -->
+    <line x1="640" y1="278" x2="640" y2="296" stroke="#475569" stroke-width="1.5" />
+    <line x1="144" y1="296" x2="640" y2="296" stroke="#475569" stroke-width="1.5" />
+    <line x1="144" y1="296" x2="144" y2="306" stroke="#38BDF8" stroke-width="1.6" />
+    <polygon points="144,311 139.5,304 148.5,304" fill="#38BDF8" />
+
+    <!-- Lower Tier: 5 Pipeline Stage Cards -->
+  <rect x="32" y="312" width="224" height="212" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1.2" />
+  <rect x="32" y="312" width="224" height="4" rx="2" fill="#38BDF8" />
+  <text x="46" y="340" fill="#38BDF8" font-family="Consolas, monospace" font-size="11.5" font-weight="700">01 · INGEST &amp; SYNC</text>
+  <line x1="46" y1="352" x2="242" y2="352" stroke="#1E293B" stroke-width="1" />
+  <circle cx="50" cy="374.5" r="2.2" fill="#38BDF8" fill-opacity="0.85" />
+  <text x="60" y="378" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">LinkWorker x2 @ 921.6k</text>
+  <circle cx="50" cy="403.5" r="2.2" fill="#38BDF8" fill-opacity="0.85" />
+  <text x="60" y="407" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Auto Binary/ASCII + CRC16</text>
+  <circle cx="50" cy="432.5" r="2.2" fill="#38BDF8" fill-opacity="0.85" />
+  <text x="60" y="436" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">16-bit pkt_id wrap sync</text>
+  <circle cx="50" cy="461.5" r="2.2" fill="#38BDF8" fill-opacity="0.85" />
+  <text x="60" y="465" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">rx_monotonic interleave</text>
+  <circle cx="50" cy="490.5" r="2.2" fill="#38BDF8" fill-opacity="0.85" />
+  <text x="60" y="494" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">USB-UART auto-reconnect</text>
+  <line x1="258" y1="418" x2="272" y2="418" stroke="#475569" stroke-width="1.6" />
+  <polygon points="276,418 270,414 270,422" fill="#64748B" />
+  <rect x="280" y="312" width="224" height="212" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1.2" />
+  <rect x="280" y="312" width="224" height="4" rx="2" fill="#22D3EE" />
+  <text x="294" y="340" fill="#22D3EE" font-family="Consolas, monospace" font-size="11.5" font-weight="700">02 · CAUSAL DSP</text>
+  <line x1="294" y1="352" x2="490" y2="352" stroke="#1E293B" stroke-width="1" />
+  <circle cx="298" cy="374.5" r="2.2" fill="#22D3EE" fill-opacity="0.85" />
+  <text x="308" y="378" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">AGCFaultGuard suppression</text>
+  <circle cx="298" cy="403.5" r="2.2" fill="#22D3EE" fill-opacity="0.85" />
+  <text x="308" y="407" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">100 Hz streaming resampler</text>
+  <circle cx="298" cy="432.5" r="2.2" fill="#22D3EE" fill-opacity="0.85" />
+  <text x="308" y="436" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Hampel outlier guard (w=5)</text>
+  <circle cx="298" cy="461.5" r="2.2" fill="#22D3EE" fill-opacity="0.85" />
+  <text x="308" y="465" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">0.5-35 Hz 8th-order SOS</text>
+  <circle cx="298" cy="490.5" r="2.2" fill="#22D3EE" fill-opacity="0.85" />
+  <text x="308" y="494" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">114 HT-LTF subcarriers</text>
+  <line x1="506" y1="418" x2="520" y2="418" stroke="#475569" stroke-width="1.6" />
+  <polygon points="524,418 518,414 518,422" fill="#64748B" />
+  <rect x="528" y="312" width="224" height="212" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1.2" />
+  <rect x="528" y="312" width="224" height="4" rx="2" fill="#34D399" />
+  <text x="542" y="340" fill="#34D399" font-family="Consolas, monospace" font-size="11.5" font-weight="700">03 · HYBRID MODEL</text>
+  <line x1="542" y1="352" x2="738" y2="352" stroke="#1E293B" stroke-width="1" />
+  <circle cx="546" cy="374.5" r="2.2" fill="#34D399" fill-opacity="0.85" />
+  <text x="556" y="378" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">34 Doppler + SVD feats</text>
+  <circle cx="546" cy="403.5" r="2.2" fill="#34D399" fill-opacity="0.85" />
+  <text x="556" y="407" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">3x23x16 STFT spectrogram</text>
+  <circle cx="546" cy="432.5" r="2.2" fill="#34D399" fill-opacity="0.85" />
+  <text x="556" y="436" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">ExtraTrees + 58.6k BiLSTM</text>
+  <circle cx="546" cy="461.5" r="2.2" fill="#34D399" fill-opacity="0.85" />
+  <text x="556" y="465" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Exact 0.25-4x gain invar.</text>
+  <circle cx="546" cy="490.5" r="2.2" fill="#34D399" fill-opacity="0.85" />
+  <text x="556" y="494" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Exact carrier perm invar.</text>
+  <line x1="754" y1="418" x2="768" y2="418" stroke="#475569" stroke-width="1.6" />
+  <polygon points="772,418 766,414 766,422" fill="#64748B" />
+  <rect x="776" y="312" width="224" height="212" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1.2" />
+  <rect x="776" y="312" width="224" height="4" rx="2" fill="#A78BFA" />
+  <text x="790" y="340" fill="#A78BFA" font-family="Consolas, monospace" font-size="11.5" font-weight="700">04 · FUSION &amp; FSM</text>
+  <line x1="790" y1="352" x2="986" y2="352" stroke="#1E293B" stroke-width="1" />
+  <circle cx="794" cy="374.5" r="2.2" fill="#A78BFA" fill-opacity="0.85" />
+  <text x="804" y="378" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">OR Impact Gate (Rx1/Rx2)</text>
+  <circle cx="794" cy="403.5" r="2.2" fill="#A78BFA" fill-opacity="0.85" />
+  <text x="804" y="407" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">max(SNR1, SNR2) stillness</text>
+  <circle cx="794" cy="432.5" r="2.2" fill="#A78BFA" fill-opacity="0.85" />
+  <text x="804" y="436" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Auto single-link failover</text>
+  <circle cx="794" cy="461.5" r="2.2" fill="#A78BFA" fill-opacity="0.85" />
+  <text x="804" y="465" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">10s Cal -&gt; 2.5s verify</text>
+  <circle cx="794" cy="490.5" r="2.2" fill="#A78BFA" fill-opacity="0.85" />
+  <text x="804" y="494" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Confirm -&gt; 15s escalate</text>
+  <line x1="1002" y1="418" x2="1016" y2="418" stroke="#475569" stroke-width="1.6" />
+  <polygon points="1020,418 1014,414 1014,422" fill="#64748B" />
+  <rect x="1024" y="312" width="224" height="212" rx="8" fill="#0F172A" stroke="#1E293B" stroke-width="1.2" />
+  <rect x="1024" y="312" width="224" height="4" rx="2" fill="#F59E0B" />
+  <text x="1038" y="340" fill="#F59E0B" font-family="Consolas, monospace" font-size="11.5" font-weight="700">05 · RUNTIME &amp; ALERTS</text>
+  <line x1="1038" y1="352" x2="1234" y2="352" stroke="#1E293B" stroke-width="1" />
+  <circle cx="1042" cy="374.5" r="2.2" fill="#F59E0B" fill-opacity="0.85" />
+  <text x="1052" y="378" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">60 FPS PyQtGraph dual HUD</text>
+  <circle cx="1042" cy="403.5" r="2.2" fill="#F59E0B" fill-opacity="0.85" />
+  <text x="1052" y="407" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">24/7 Headless CLI engine</text>
+  <circle cx="1042" cy="432.5" r="2.2" fill="#F59E0B" fill-opacity="0.85" />
+  <text x="1052" y="436" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Telegram inline callbacks</text>
+  <circle cx="1042" cy="461.5" r="2.2" fill="#F59E0B" fill-opacity="0.85" />
+  <text x="1052" y="465" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Local buzzer fallback</text>
+  <circle cx="1042" cy="490.5" r="2.2" fill="#F59E0B" fill-opacity="0.85" />
+  <text x="1052" y="494" fill="#CBD5E1" font-family="Segoe UI, Arial, sans-serif" font-size="11.5">Per-room JSON baselines</text>
+  </g>
+  <rect x="0.75" y="0.75" width="1278.5" height="558.5" rx="12" fill="none" stroke="#1E293B" stroke-width="1.5" />
+</svg>

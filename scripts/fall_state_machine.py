@@ -356,40 +356,56 @@ class FallStateMachine:
         bp_recent: np.ndarray,
         p_fall: Optional[float] = None,
         window_peak_snr: Optional[float] = None,
+        external_snr: Optional[float] = None,
+        external_energy_db2: Optional[float] = None,
+        impact_eligible: Optional[bool] = None,
     ) -> list[StateEvent]:
         """Advance state machine by one inference/energy tick (typically every 0.25 s)."""
         events: list[StateEvent] = []
-        allow_adapt = self.state in (SystemState.IDLE,) and (p_fall is None or p_fall < 0.30)
-        e_tot, _, _, just_cal = self.calibrator.update(
-            now_s, bp_recent, allow_adaptive_track=allow_adapt
-        )
-        base = self.calibrator.baseline.clamped()
-        snr = float(e_tot / base.energy_bg)
+        if external_snr is None:
+            allow_adapt = self.state in (SystemState.IDLE,) and (p_fall is None or p_fall < 0.30)
+            e_tot, _, _, just_cal = self.calibrator.update(
+                now_s, bp_recent, allow_adaptive_track=allow_adapt
+            )
+            base = self.calibrator.baseline.clamped()
+            snr = float(e_tot / base.energy_bg)
+            if not self.calibrator.is_calibrated:
+                self.last_energy_db2 = e_tot
+                self.last_snr = snr
+                if p_fall is not None:
+                    self.last_p_fall = float(p_fall)
+                self.state = SystemState.CALIBRATING
+                return events
+            if just_cal:
+                self.last_energy_db2 = e_tot
+                self.last_snr = snr
+                self.state = SystemState.IDLE
+                events.append(self._emit("CALIBRATED", now_s, base.to_dict()))
+                return events
+        else:
+            base = self.calibrator.baseline.clamped()
+            snr = float(external_snr)
+            e_tot = float(external_energy_db2 if external_energy_db2 is not None else snr * base.energy_bg)
+            if self.state == SystemState.CALIBRATING:
+                self.state = SystemState.IDLE
+                events.append(self._emit("CALIBRATED", now_s, base.to_dict()))
+
         self.last_energy_db2 = e_tot
         self.last_snr = snr
         if p_fall is not None:
             self.last_p_fall = float(p_fall)
 
-        if not self.calibrator.is_calibrated:
-            self.state = SystemState.CALIBRATING
-            return events
-
-        if just_cal:
-            self.state = SystemState.IDLE
-            events.append(self._emit("CALIBRATED", now_s, base.to_dict()))
-            return events
-
         # ── State: IDLE / ACTIVE ───────────────────────────────────────────
         if self.state in (SystemState.IDLE, SystemState.ACTIVE):
             in_cooldown = (now_s - self._last_reset_t) < self.cooldown_seconds
             eff_snr = max(snr, float(window_peak_snr or 0.0))
+            trig_ok = (
+                bool(impact_eligible)
+                if impact_eligible is not None
+                else (p_fall is not None and p_fall >= self.fall_threshold and eff_snr >= self.impact_snr_min)
+            )
 
-            if (
-                not in_cooldown
-                and p_fall is not None
-                and p_fall >= self.fall_threshold
-                and eff_snr >= self.impact_snr_min
-            ):
+            if not in_cooldown and trig_ok:
                 self.state = SystemState.IMPACT_VERIFYING
                 self._impact_t = now_s
                 self._impact_peak_snr = eff_snr
@@ -430,10 +446,14 @@ class FallStateMachine:
             # Stumble-then-Fall Peak Re-Anchoring: if a fresh high-confidence impact
             # arrives during verification (e.g., stumble -> actual fall), re-anchor
             # the stillness window to the true peak impact.
+            reanchor_ok = (
+                bool(impact_eligible)
+                if impact_eligible is not None
+                else (p_fall is not None and p_fall >= self.fall_threshold)
+            )
             if (
                 self._reanchor_count < self.max_reanchors
-                and p_fall is not None
-                and p_fall >= self.fall_threshold
+                and reanchor_ok
                 and snr >= max(self.impact_snr_min, 1.15 * self._impact_peak_snr)
             ):
                 self._impact_t = now_s

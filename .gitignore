@@ -16,3 +16,10 @@ logs/
 .DS_Store
 Thumbs.db
 .env
+
+# ESP-IDF firmware build outputs
+firmware/*/build/
+firmware/*/sdkconfig
+firmware/*/sdkconfig.old
+firmware/*/managed_components/
+firmware/*/dependencies.lock
