@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parse_csi import CSIDataReader, extract_amplitude_phase
+from csi_dsp import AGCFaultGuard  # canonical implementation (re-exported for compatibility)
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +45,9 @@ _SERIAL_TIMEOUT_S = 1.0
 # ≈92 kB/s, i.e. ~50–63 full CSI lines/s, while the Tx broadcasts at
 # 100 Hz (≈150–185 kB/s). Backlog is therefore STRUCTURAL, not a bug:
 # the purge policy only decides between live-with-drops (small thresh)
-# and delayed-but-complete (large thresh). The real fix is to lower the
-# Tx rate to ~50 Hz in firmware (see app_main.c discussion) or accept
-# ~40% bursty loss. A purge discards whole stale bytes; the next
-# readline() after a purge may return a line fragment, which
-# parse_csi.read_one() already rejects gracefully (returns None).
+# and delayed-but-complete (large thresh). The real fix is to switch to
+# the binary UART firmware (firmware/esp32s3_csi_rx_binary) which shrinks
+# each frame to 244 bytes (>350 Hz capacity at 921,600 baud).
 _DEFAULT_PURGE_THRESH_BYTES = 32768
 
 
@@ -56,86 +55,8 @@ _DEFAULT_PURGE_THRESH_BYTES = 32768
 class LinkPacket:
     pkt_id: int          # Tx frame sequence ID (frame-global across all receivers)
     t_us: float          # THIS link's local microsecond clock (wrap-corrected)
-    amp: np.ndarray      # (190,) raw amplitude vector
+    amp: np.ndarray      # (190,) or (114,) raw amplitude vector
     gain_ok: bool = True  # False = AGC gain-glitch frame (see AGCFaultGuard)
-
-
-class AGCFaultGuard:
-    """Online detector for firmware AGC gain-glitch frames.
-
-    Root cause it guards against (app_main.c:158-168,205): at fringe SNR
-    the Wi-Fi PHY AGC dithers between gain states and
-    ``esp_csi_gain_ctrl_get_gain_compensation()`` emits a ``compensate_gain``
-    that does not match the analog gain actually applied to that packet's
-    LTF snapshot. The printed IQ is then scaled by a WRONG common-mode
-    factor (observed ×3–×12 in amplitude ≈ +10–+22 dB), so *all*
-    subcarriers jump synchronously for 1–2 frames and collapse back.
-
-    Detection statistic — frame-to-frame log-ratio uniformity over the
-    energetic carriers (null/guard carriers excluded adaptively):
-
-    ``lr_k = log(amp_k[t] / amp_k[t-1])``, ``m = mean(lr)``, ``s = std(lr)``
-
-    A gain glitch multiplies every live carrier by the same factor, so
-    ``m ≈ log(factor)`` is LARGE while ``s ≈ 0``. Genuine motion/fading is
-    frequency-selective (``s`` large) and slow drifts move ``m`` only
-    slightly per frame. Validated on real recordings: ×3.5–×10 injected
-    common-mode spikes → 100% recall, 0 false positives on 751 clean
-    frames (including a genuine 0.3×→1.3× level step, which the older
-    L1-baseline design misflagged 139×).
-
-    A rejected frame never becomes the reference, so the 1–2-frame spike
-    and its release edge both resolve against the last good frame.
-    Sustained level changes (antenna moved) are accepted after
-    ``hold_limit`` consecutive flags → automatic re-baseline.
-    Cost per packet: O(F) vector ops (≈20 µs) — safe on the hot path.
-    """
-
-    def __init__(
-        self,
-        log_mag_thresh: float = 0.69,  # exp(0.69) ≈ ×2.0 common-mode jump (±6 dB)
-        uniformity_tol: float = 0.35,  # std(log-ratio) ceiling: genuine motion is frequency-selective (s > 0.35)
-        hold_limit: int = 3,           # AGC glitches resolve in 1-2 frames; never freeze for long
-        mask_percentile: float = 40.0,  # carriers above this energy percentile
-    ):
-        self._log_mag_thresh = float(log_mag_thresh)
-        self._uniformity_tol = float(uniformity_tol)
-        self._hold_limit = int(hold_limit)
-        self._mask_percentile = float(mask_percentile)
-        self._prev: Optional[np.ndarray] = None
-        self._held = 0
-
-    def check(self, amp: np.ndarray) -> tuple[bool, float]:
-        """Return ``(gain_ok, mean_log_ratio)`` for one amplitude frame."""
-        x = np.asarray(amp, dtype=np.float64)
-        if self._prev is None or self._prev.shape != x.shape:
-            self._prev = x.copy()
-            self._held = 0
-            return True, 0.0
-        prev = self._prev
-        thr = float(np.percentile(prev, self._mask_percentile))
-        mask = prev > max(thr, 1e-6)
-        if int(mask.sum()) < 8:  # degenerate (all-zero) frame: cannot judge
-            self._prev = x.copy()
-            return True, 0.0
-        eps = 1e-6
-        lr = np.log((x[mask] + eps) / (prev[mask] + eps))
-        m = float(lr.mean())
-        s = float(lr.std())
-        # Genuine AGC glitch multiplies all carriers uniformly (|m| >= 0.69 and s <= 0.35).
-        # Human motion is frequency-selective (s > 0.35) and will never be flagged.
-        is_glitch = abs(m) >= self._log_mag_thresh and s <= self._uniformity_tol
-        if is_glitch:
-            if self._held < self._hold_limit:
-                self._held += 1
-                return False, m  # glitch: reference frame NOT updated
-            self._held = 0  # sustained new level: accept + re-baseline
-            self._prev = x.copy()
-            return True, m
-        self._prev = x.copy()
-        if abs(m) < 0.35:
-            self._held = 0
-        return True, m
 
 
 class LinkWorker(threading.Thread):

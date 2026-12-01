@@ -34,6 +34,12 @@
 #define WIFI_CHANNEL 6      // Must match ESP32-S3 receiver channel (Channel 6)
 #define SEND_INTERVAL_MS 20 // 20ms = 50 packets/sec (HT20)
 
+// Broadcast MAC guarantees both ESP32-S3 receivers observe the EXACT same
+// physical Wi-Fi frame at the exact same instant while halving airtime load.
+#define USE_BROADCAST 1
+uint8_t broadcastAddress[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+// Optional fallback unicast addresses (only used if USE_BROADCAST == 0)
 // ESP32-S3 Receiver 1 (COM3) MAC: AC:A7:04:2C:41:DC
 uint8_t rx1Address[] = {0xAC, 0xA7, 0x04, 0x2C, 0x41, 0xDC};
 // ESP32-S3 Receiver 2 (COM5) MAC: AC:A7:04:2C:2B:E8
@@ -74,11 +80,14 @@ void setup() {
     }
 
     esp_now_set_self_role(ESP_NOW_ROLE_CONTROLLER);
-    // Add both receivers as peers
+#if USE_BROADCAST
+    esp_now_add_peer(broadcastAddress, ESP_NOW_ROLE_SLAVE, WIFI_CHANNEL, NULL, 0);
+    Serial.println("ESP-NOW Broadcast Transmitter initialized successfully!");
+#else
     esp_now_add_peer(rx1Address, ESP_NOW_ROLE_SLAVE, WIFI_CHANNEL, NULL, 0);
     esp_now_add_peer(rx2Address, ESP_NOW_ROLE_SLAVE, WIFI_CHANNEL, NULL, 0);
-
     Serial.println("ESP-NOW Unicast Transmitter initialized successfully!");
+#endif
 }
 
 void loop() {
@@ -86,9 +95,13 @@ void loop() {
     payload.sequence = seq_count++;
     payload.uptime_ms = millis();
 
-    // Send unicast packet via ESP-NOW to both receivers
+#if USE_BROADCAST
+    // Single broadcast packet captured simultaneously by all receivers
+    esp_now_send(broadcastAddress, (uint8_t *)&payload, sizeof(payload));
+#else
     esp_now_send(rx1Address, (uint8_t *)&payload, sizeof(payload));
     esp_now_send(rx2Address, (uint8_t *)&payload, sizeof(payload));
+#endif
 
     delay(SEND_INTERVAL_MS);
 }

@@ -1,0 +1,465 @@
+{
+  "dataset": {
+    "real_recordings": 25,
+    "real_falls": 5,
+    "real_adl": 20,
+    "synthetic_excluded": true,
+    "event_aligned_fall_windows": 78,
+    "event_aligned_nonfall_windows": 604
+  },
+  "window_level_5fold_ablation": {
+    "M0: Legacy PCA+BiLSTM (968k)": {
+      "roc_auc": 0.8204703684836137,
+      "pr_auc": 0.28126070534005954,
+      "fall_f1": 0.4596774193548387,
+      "fall_recall": 0.7307692307692307,
+      "fall_precision": 0.3352941176470588,
+      "specificity": 0.8129139072847682,
+      "accuracy": 0.8035190615835777,
+      "tp": 57,
+      "fp": 113,
+      "tn": 491,
+      "fn": 21,
+      "optimal_threshold": 0.74,
+      "params": 968706
+    },
+    "M1: Physics Doppler": {
+      "roc_auc": 0.9593097300050942,
+      "pr_auc": 0.6295385965963457,
+      "fall_f1": 0.7485380116959064,
+      "fall_recall": 0.8205128205128205,
+      "fall_precision": 0.6881720430107527,
+      "specificity": 0.9519867549668874,
+      "accuracy": 0.9369501466275659,
+      "tp": 64,
+      "fp": 29,
+      "tn": 575,
+      "fn": 14,
+      "optimal_threshold": 0.82,
+      "params": 11
+    },
+    "M2: ExtraTrees (34 Feats)": {
+      "roc_auc": 0.961559687553065,
+      "pr_auc": 0.7175560670484652,
+      "fall_f1": 0.6962025316455697,
+      "fall_recall": 0.7051282051282052,
+      "fall_precision": 0.6875,
+      "specificity": 0.9586092715231788,
+      "accuracy": 0.9296187683284457,
+      "tp": 55,
+      "fp": 25,
+      "tn": 579,
+      "fn": 23,
+      "optimal_threshold": 0.6,
+      "params": 300
+    },
+    "M3: Light 2D-CNN (35k)": {
+      "roc_auc": 0.9598616063847852,
+      "pr_auc": 0.6157265849510873,
+      "fall_f1": 0.7317073170731707,
+      "fall_recall": 0.7692307692307693,
+      "fall_precision": 0.6976744186046512,
+      "specificity": 0.956953642384106,
+      "accuracy": 0.9354838709677419,
+      "tp": 60,
+      "fp": 26,
+      "tn": 578,
+      "fn": 18,
+      "optimal_threshold": 0.84,
+      "params": 30007
+    },
+    "M4: Pruned BiLSTM+Attn (62k)": {
+      "roc_auc": 0.9675878757004586,
+      "pr_auc": 0.653539038824474,
+      "fall_f1": 0.8143712574850299,
+      "fall_recall": 0.8717948717948718,
+      "fall_precision": 0.7640449438202247,
+      "specificity": 0.9652317880794702,
+      "accuracy": 0.9545454545454546,
+      "tp": 68,
+      "fp": 21,
+      "tn": 583,
+      "fn": 10,
+      "optimal_threshold": 0.25,
+      "params": 58611
+    },
+    "M5: Hybrid Room-Inv Ensemble": {
+      "roc_auc": 0.9747622686364409,
+      "pr_auc": 0.7775339486577938,
+      "fall_f1": 0.8121212121212121,
+      "fall_recall": 0.8589743589743589,
+      "fall_precision": 0.7701149425287356,
+      "specificity": 0.9668874172185431,
+      "accuracy": 0.9545454545454546,
+      "tp": 67,
+      "fp": 20,
+      "tn": 584,
+      "fn": 11,
+      "optimal_threshold": 0.45,
+      "params": 58611
+    }
+  },
+  "event_level_streaming_oof": {
+    "real_falls_detected": 4,
+    "real_falls_total": 5,
+    "real_falls_impact_candidates": 5,
+    "adl_false_alarms": 2,
+    "adl_total_recordings": 20,
+    "adl_total_seconds": 292.9,
+    "walking_impacts_suppressed_by_state_machine": 2,
+    "per_recording": [
+      {
+        "recording": "fall_forward/sample_20260909_200315.csv",
+        "is_fall": true,
+        "duration_s": 12.34,
+        "max_p_fall": 0.9807,
+        "impact_candidate": true,
+        "fall_confirmed": true,
+        "walking_fp_suppressed": 1,
+        "first_impact_t": 6.5,
+        "first_confirm_t": 13.75
+      },
+      {
+        "recording": "fall_forward/sample_20260909_200338.csv",
+        "is_fall": true,
+        "duration_s": 12.62,
+        "max_p_fall": 0.8086,
+        "impact_candidate": true,
+        "fall_confirmed": true,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": 12.75,
+        "first_confirm_t": 15.25
+      },
+      {
+        "recording": "fall_forward/sample_20260909_200400.csv",
+        "is_fall": true,
+        "duration_s": 12.36,
+        "max_p_fall": 0.9695,
+        "impact_candidate": true,
+        "fall_confirmed": true,
+        "walking_fp_suppressed": 1,
+        "first_impact_t": 3.5,
+        "first_confirm_t": 10.75
+      },
+      {
+        "recording": "fall_forward/sample_20260909_200423.csv",
+        "is_fall": true,
+        "duration_s": 12.58,
+        "max_p_fall": 0.986,
+        "impact_candidate": true,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 1,
+        "first_impact_t": 7.5,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "fall_forward/sample_20260909_200445.csv",
+        "is_fall": true,
+        "duration_s": 12.32,
+        "max_p_fall": 0.9773,
+        "impact_candidate": true,
+        "fall_confirmed": true,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": 2.0,
+        "first_confirm_t": 6.25
+      },
+      {
+        "recording": "sitting_down/sample_20260715_191838.csv",
+        "is_fall": false,
+        "duration_s": 12.6,
+        "max_p_fall": 0.9935,
+        "impact_candidate": true,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 1,
+        "first_impact_t": 3.25,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260715_192045.csv",
+        "is_fall": false,
+        "duration_s": 12.98,
+        "max_p_fall": 0.9457,
+        "impact_candidate": true,
+        "fall_confirmed": true,
+        "walking_fp_suppressed": 1,
+        "first_impact_t": 2.75,
+        "first_confirm_t": 10.0
+      },
+      {
+        "recording": "sitting_down/sample_20260715_192358.csv",
+        "is_fall": false,
+        "duration_s": 12.94,
+        "max_p_fall": 0.2098,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_205920.csv",
+        "is_fall": false,
+        "duration_s": 13.53,
+        "max_p_fall": 0.0048,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_205950.csv",
+        "is_fall": false,
+        "duration_s": 13.33,
+        "max_p_fall": 0.0052,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_210020.csv",
+        "is_fall": false,
+        "duration_s": 8.04,
+        "max_p_fall": 0.0,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_210050.csv",
+        "is_fall": false,
+        "duration_s": 7.43,
+        "max_p_fall": 0.004,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_210120.csv",
+        "is_fall": false,
+        "duration_s": 7.46,
+        "max_p_fall": 0.0,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_210149.csv",
+        "is_fall": false,
+        "duration_s": 13.14,
+        "max_p_fall": 0.0024,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "sitting_down/sample_20260906_210219.csv",
+        "is_fall": false,
+        "duration_s": 11.63,
+        "max_p_fall": 0.0001,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260715_192540.csv",
+        "is_fall": false,
+        "duration_s": 12.96,
+        "max_p_fall": 0.4453,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260715_192635.csv",
+        "is_fall": false,
+        "duration_s": 12.95,
+        "max_p_fall": 0.4298,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260715_192732.csv",
+        "is_fall": false,
+        "duration_s": 12.59,
+        "max_p_fall": 0.4458,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260906_205106.csv",
+        "is_fall": false,
+        "duration_s": 20.41,
+        "max_p_fall": 0.2483,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260906_205223.csv",
+        "is_fall": false,
+        "duration_s": 20.4,
+        "max_p_fall": 0.0143,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260906_205508.csv",
+        "is_fall": false,
+        "duration_s": 20.05,
+        "max_p_fall": 0.0123,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260906_205600.csv",
+        "is_fall": false,
+        "duration_s": 20.22,
+        "max_p_fall": 0.9328,
+        "impact_candidate": true,
+        "fall_confirmed": true,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": 17.25,
+        "first_confirm_t": 19.75
+      },
+      {
+        "recording": "walking/sample_20260906_205635.csv",
+        "is_fall": false,
+        "duration_s": 20.1,
+        "max_p_fall": 0.1038,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260906_205710.csv",
+        "is_fall": false,
+        "duration_s": 20.04,
+        "max_p_fall": 0.0459,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      },
+      {
+        "recording": "walking/sample_20260906_205745.csv",
+        "is_fall": false,
+        "duration_s": 20.14,
+        "max_p_fall": 0.0066,
+        "impact_candidate": false,
+        "fall_confirmed": false,
+        "walking_fp_suppressed": 0,
+        "first_impact_t": null,
+        "first_confirm_t": null
+      }
+    ]
+  },
+  "cross_room_stress_test": {
+    "Original Room": {
+      "legacy_pca_roc_auc": 0.8204703684836137,
+      "room_invariant_roc_auc": 0.9747622686364409,
+      "legacy_pca_pr_auc": 0.28126070534005954,
+      "room_invariant_pr_auc": 0.7775339486577938
+    },
+    "Gain 0.25x (-12 dB)": {
+      "legacy_pca_roc_auc": 0.8204703684836137,
+      "room_invariant_roc_auc": 0.9747622686364409,
+      "legacy_pca_pr_auc": 0.28126070534005954,
+      "room_invariant_pr_auc": 0.7775339486577938
+    },
+    "Gain 4.0x (+12 dB)": {
+      "legacy_pca_roc_auc": 0.8204703684836137,
+      "room_invariant_roc_auc": 0.9747622686364409,
+      "legacy_pca_pr_auc": 0.28126070534005954,
+      "room_invariant_pr_auc": 0.7775339486577938
+    },
+    "New Room (SC Permuted)": {
+      "legacy_pca_roc_auc": 0.37139157751740537,
+      "room_invariant_roc_auc": 0.9747622686364409,
+      "legacy_pca_pr_auc": 0.08623537373628666,
+      "room_invariant_pr_auc": 0.7775339486577938
+    },
+    "Worst-Case (Perm+0.25x+AGC)": {
+      "legacy_pca_roc_auc": 0.37009679062659195,
+      "room_invariant_roc_auc": 0.9749533027678723,
+      "legacy_pca_pr_auc": 0.08603426853189955,
+      "room_invariant_pr_auc": 0.7763198442472299
+    }
+  },
+  "top_room_invariant_features": [
+    {
+      "feature": "svd_rank2_ratio",
+      "importance": 0.0992
+    },
+    {
+      "feature": "log1p_cm_snr_peak",
+      "importance": 0.0696
+    },
+    {
+      "feature": "active_duty_cycle",
+      "importance": 0.063
+    },
+    {
+      "feature": "spectral_centroid_hz",
+      "importance": 0.0617
+    },
+    {
+      "feature": "band_20_35_frac",
+      "importance": 0.0518
+    },
+    {
+      "feature": "svd_rank1_ratio",
+      "importance": 0.0473
+    },
+    {
+      "feature": "log1p_snr_peak",
+      "importance": 0.046
+    },
+    {
+      "feature": "band_10_20_frac",
+      "importance": 0.0454
+    },
+    {
+      "feature": "high_to_low_ratio",
+      "importance": 0.0384
+    },
+    {
+      "feature": "spectral_bandwidth_hz",
+      "importance": 0.0366
+    }
+  ],
+  "production_threshold": 0.45,
+  "nn_temperature": 0.4996,
+  "elapsed_seconds": 572.6
+}

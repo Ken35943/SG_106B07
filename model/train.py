@@ -313,8 +313,10 @@ def train(
     logger.info("\n%s", get_model_summary(model, input_features=input_features))
 
     # --- Loss, Optimizer, Scheduler ---
-    class_weights = class_weights.to(device)
-    criterion = nn.CrossEntropyLoss(weight=class_weights)
+    # Note: train_loader already uses WeightedRandomSampler to balance classes
+    # 50/50 per batch. Passing class_weights again to CrossEntropyLoss would
+    # square the minority-class weight (w_fall^2) and cause heavy false alarms.
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
 
     optimizer = optim.Adam(
         model.parameters(),
